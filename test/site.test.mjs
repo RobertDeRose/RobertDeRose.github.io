@@ -165,6 +165,32 @@ test("print, reveal, browser download and private PDF agree on overrides", async
   assert.ok(await zoom() < letter);
 });
 
+test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const step = await page.locator(".snap").nth(1).evaluate((el) => el.offsetTop);
+
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(".intro a:focus").count(), 1);
+  await page.mouse.wheel(0, step);
+  await page.waitForSelector(".intro[inert]");
+  assert.equal(await page.locator(".panel:not([inert]) h2:focus").count(), 1);
+
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(".cta a:focus").count(), 1);
+  await page.mouse.wheel(0, -step);
+  await page.waitForSelector(".intro:not([inert])");
+  assert.equal(await page.locator("h1:focus").count(), 1);
+
+  const about = page.locator(".rail button").first();
+  await about.focus();
+  await page.mouse.wheel(0, step);
+  await page.waitForSelector(".intro[inert]");
+  assert.ok(await about.evaluate((el) => el.matches(":focus")));
+});
+
 test("keyboard navigation stays aligned and short or reduced-motion layouts stack", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

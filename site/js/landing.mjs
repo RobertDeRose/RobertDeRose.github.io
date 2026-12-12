@@ -122,6 +122,10 @@ function update() {
   const active = Math.round(position);
   document.documentElement.style.setProperty("--c", colors[active]);
 
+  // Making the outgoing panel inert can move focus to the document body.
+  const focusedPanel = document.activeElement?.closest(".panel");
+  const transferFocus = focusTarget === null && focusedPanel && focusedPanel !== panels[active];
+
   panels.forEach((panel, i) => {
     panel.inert = i !== active;
     const button = rail.children[i];
@@ -136,12 +140,12 @@ function update() {
       `translate(${dx * t * 45}vw, ${dy * t * 85}vh) rotate(${t * (dx || dy) * -45}deg)`;
   });
 
-  if (position !== active) return;
-  if (focusTarget === active) {
+  const settled = position === active;
+  if (transferFocus || (settled && focusTarget === active)) {
     panels[active].querySelector("h1, h2").focus({ preventScroll: true });
     focusTarget = null;
   }
-  if (active !== landed) {
+  if (settled && active !== landed) {
     landed = active;
     if (active) pulse(panels[active].querySelector(".art"), active, 1.3);
   }
