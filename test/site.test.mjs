@@ -188,6 +188,26 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
 });
 
+test("the résumé background stops and restarts when reduced motion changes", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/resume.html");
+  const moving = () => page.locator("#lattice").evaluate(async (canvas) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    const before = canvas.toDataURL();
+    for (let i = 0; i < 4; i++) await frame();
+    return canvas.toDataURL() !== before;
+  });
+
+  assert.ok(await moving());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await moving(), false);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.ok(await moving());
+});
+
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

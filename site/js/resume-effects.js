@@ -1,9 +1,9 @@
 // The printed document contains neither the lattice nor the portrait.
 if (!matchMedia("print").matches) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  drawLattice(reduced);
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  drawLattice(motion);
   const avatar = document.getElementById("avatar");
-  if (avatar && !reduced) avatar.decode().then(() => mosaic(avatar)).catch(() => {
+  if (avatar && !motion.matches) avatar.decode().then(() => mosaic(avatar)).catch(() => {
     // Keep the original photo if the image cannot be sampled.
     avatar.closest(".photo").classList.remove("mosaic");
     document.getElementById("hexface").remove();
@@ -27,13 +27,14 @@ function hex(ctx, x, y, radius, rotation = 0) {
 }
 
 /**
- * Draws the background once per resize when motion is reduced.
- * @param {boolean} reduced
+ * Keeps a static background while reduced motion is enabled.
+ * @param {!MediaQueryList} motion The reduced-motion preference.
  */
-function drawLattice(reduced) {
+function drawLattice(motion) {
   const canvas = document.getElementById("lattice");
   const ctx = canvas.getContext("2d");
   const radius = 24, dx = Math.sqrt(3) * radius, dy = 1.5 * radius;
+  let reduced = motion.matches, raf = 0;
   let mx = -999, my = -999, time = 0;
   const resize = () => {
     canvas.width = innerWidth * devicePixelRatio;
@@ -46,7 +47,7 @@ function drawLattice(reduced) {
     for (let row = 0; row * dy < innerHeight + radius; row++) {
       for (let col = -1; col * dx < innerWidth + dx; col++) {
         const x = col * dx + (row % 2) * dx / 2, y = row * dy;
-        const glow = Math.max(0, 1 - Math.hypot(x - mx, y - my) / 160);
+        const glow = reduced ? 0 : Math.max(0, 1 - Math.hypot(x - mx, y - my) / 160);
         const alpha = .035 + .03 * Math.sin(x * .006 + y * .004 + time * .02) + glow * .3;
         ctx.strokeStyle = `rgba(111,156,255,${alpha})`;
         hex(ctx, x, y, radius - 2);
@@ -54,14 +55,17 @@ function drawLattice(reduced) {
       }
     }
     time++;
-    if (!reduced) requestAnimationFrame(draw);
+    if (!reduced) raf = requestAnimationFrame(draw);
   }
   resize();
   addEventListener("resize", resize);
-  if (!reduced) {
-    addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; });
+  addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; });
+  motion.addEventListener("change", (event) => {
+    reduced = event.matches;
+    cancelAnimationFrame(raf);
     draw();
-  }
+  });
+  if (!reduced) draw();
 }
 
 /**
