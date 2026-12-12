@@ -22,6 +22,8 @@ jobs:
 
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # ratchet:jdx/mise-action@v5.2.5
 
+      - run: mise run test
+
       - run: mise run site:build
         env:
           RESUME_EMAIL: ${{ secrets.RESUME_EMAIL }}

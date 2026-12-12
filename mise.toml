@@ -1,24 +1,28 @@
 [tools]
 node = "22"
 
+[tasks.deps]
+description = "Install locked build dependencies"
+sources = ["package.json", "package-lock.json", "resume-theme/package.json"]
+outputs = ["node_modules/.package-lock.json"]
+run = "npm ci --silent"
+
 [tasks."site:build"]
-description = "Assemble the static site, render the resume, and print its PDF into dist/"
-sources = ["site/**/*", "resume.json", "resume-theme/**/*", "scripts/**/*", "package-lock.json"]
-outputs = ["dist/**/*"]
-run = [
-  "npm ci --silent",
-  "rm -rf dist && mkdir -p dist/js/vendor && cp -R site/. dist/",
-  "cp node_modules/pdf-lib/dist/pdf-lib.min.js node_modules/@pdf-lib/fontkit/dist/fontkit.umd.min.js dist/js/vendor/",
-  "npx resumed render resume.json -o dist/resume.html",
-  "node scripts/resume-pdf.mjs",
-]
+description = "Assemble the site and public resume in dist/"
+depends = ["deps"]
+run = "node scripts/build.mjs"
 
 [tasks."resume:pdf"]
-description = "Build the site, including private/Robert-DeRose-Resume.pdf with contact details (local only)"
-depends = ["site:build"]
-run = "test -s private/Robert-DeRose-Resume.pdf && echo private/Robert-DeRose-Resume.pdf"
+description = "Build the site and a fresh local PDF with both contact details"
+depends = ["deps"]
+run = "node scripts/build.mjs --private"
 
 [tasks."site:serve"]
 description = "Build the site and serve dist/ on http://localhost:8000"
 depends = ["site:build"]
 run = "python3 -m http.server ${PORT:-8000} --directory dist"
+
+[tasks.test]
+description = "Validate resume.json and exercise the build and website with synthetic contacts"
+depends = ["deps"]
+run = ["npx resumed validate resume.json", "node --test"]

@@ -1,36 +1,88 @@
 # robertderose.github.io
 
-Landing page for my open-source projects, plus my resume.
+My project portfolio and résumé. The build produces a static site in `dist/`.
+The browser uses JavaScript to assemble project panels, navigate the landing page,
+reveal the email address and download a personalized PDF.
 
-- `site/` is the static landing page (plain HTML and CSS).
-- `resume.json` is my resume in [JSON Resume](https://jsonresume.org) format, rendered by the local theme in `resume-theme/`.
+## Build and preview
 
-## Build
+Install [mise](https://mise.jdx.dev/), Google Chrome and, for the preview server,
+Python 3. Run the following commands from the repository root. Mise installs the
+locked Node.js 22 version and runs `npm ci` when dependencies need refreshing.
 
 ```sh
-mise run site:build   # assemble dist/, render dist/resume.html, print dist/resume.pdf
-mise run site:serve   # build, then serve on http://localhost:8000
-mise run resume:pdf   # build, including the finished PDF in private/ (local only)
+mise install
+mise run site:build
+mise run site:serve
 ```
 
-The build needs Google Chrome installed; `scripts/resume-pdf.mjs` drives it
-through Playwright.
+Open [localhost:8000](http://localhost:8000) for the preview. Set `PORT` to
+change the port. The PDF build and tests use Playwright with the installed
+`chrome` channel. Set `CHROME_CHANNEL` to select another installed compatible
+channel. Serve `dist/` over HTTP so the browser can load its JavaScript modules.
 
-Contact details are not stored in this repo. The build reads them from the
-`RESUME_EMAIL` and `RESUME_PHONE` environment variables (GitHub Actions secrets)
-or from the git-ignored `private/contact.json`.
+## Contact details and PDFs
 
-## Resume PDF
+Keep contact details out of the tracked résumé. For a local build, create
+`private/contact.json` in the ignored `private/` directory.
 
-Chrome prints `dist/resume.pdf` once at build time, so every visitor gets the
-same one-page PDF whatever browser or phone they use. The contact details are
-laid out but left blank, and their positions are written to
-`dist/resume-pdf.json`. The page's Download PDF button fetches the PDF and writes
-the email and phone in with pdf-lib (`site/js/stamp-contact.mjs`), so the public
-file never contains them. If that fails, the button falls back to printing the
-page with the print stylesheet.
+```json
+{
+  "basics": {
+    "email": "person@example.test",
+    "phone": "+1 202 555 0110"
+  }
+}
+```
 
-## Deploy
+Nonempty `RESUME_EMAIL` and `RESUME_PHONE` values override their respective
+file fields. Use printable ASCII for the bundled PDF contact font. When `CI` is
+set to a nonempty value, the build ignores the file and disables private output.
 
-Pushing to `main` runs `.github/workflows/pages.yml`, which builds `dist/`
-and publishes it to GitHub Pages.
+- `mise run site:build` rebuilds `dist/` with whichever contact fields are
+  available. Without either field, the site and PDF still work.
+- `mise run resume:pdf` rebuilds the site and writes
+  `private/Robert-DeRose-Resume.pdf`. It requires both fields. A failed build
+  can leave an earlier private PDF in place. Check the command's exit status.
+
+**Published HTML includes the contact values in reversible form.** Anyone with
+the page can read them. Only provide details intended for visitors.
+
+Chrome prints `dist/resume.html` on Letter paper using bundled fonts. The build
+rejects more than two pages. The public `dist/resume.pdf` leaves contact text
+blank. `dist/resume-pdf.json` records its first-page positions and font. Download
+PDF and the local private build both use `site/js/stamp-contact.mjs` to add text
+and links. A failed browser download opens the print dialog with the print
+stylesheet.
+
+## Edit content and layout
+
+- Edit job bullets once in `resume.json` under `work[].highlights`. Optional
+  `highlightGroups` add headings. Each `start` is the zero-based index of the
+  first bullet in that group. Start at zero and increase strictly. Adjust the
+  boundaries when moving bullets between groups.
+- The local [JSON Resume](https://jsonresume.org/) theme in `resume-theme/`
+  renders the same job wording on screen and paper. Dates show the year or month
+  and year. `projects[].printOnly` adds a project only on paper. The `openSource`
+  footer appears only on screen.
+- `projects.json` sets the landing page order, images, descriptions, tags and
+  animation directions. Each `project` matches a résumé project name. The
+  build takes the shared URL and color from `resume.json`. Set `title` for
+  a shorter landing page name.
+- `site/index.html` holds the introduction. `site/css/` holds the stylesheets
+  and `site/js/` holds browser behavior. Short or narrow screens and reduced
+  motion use a vertical project list. The résumé stacks its main sections in
+  print, with two project columns and three skill columns.
+- `resume-theme/print.js` defines paper geometry and scaling.
+  `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
+  the stamping font paired with the printed contact font when changing typography.
+
+## Test and deploy
+
+Run `mise run test` to validate the résumé schema and run the Node and Chrome
+tests. They build temporary copies with synthetic contacts. Neither the local
+contact file nor the existing output directories are used.
+
+Pushing to `main` or manually running the Pages workflow runs the tests, builds
+with the optional `RESUME_EMAIL` and `RESUME_PHONE` GitHub Actions secrets and
+publishes only `dist/` to GitHub Pages.

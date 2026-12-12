@@ -43,26 +43,11 @@
       "highlightGroups": [
         {
           "title": "With AI coding agents (2025–present)",
-          "highlights": [
-            "Replaced a multicast-based, ~64K-line custom DDS messaging prototype (5 months of work) with a packaged Zenoh/MQTT platform in ~2 weeks, adding mutual TLS (mTLS) across the device fleet, per-application leader election, and a React operator console",
-            "Rewrote every device UI as React 19 and PatternFly 6 modules on Vite with custom mise tooling, consolidated overlapping Cockpit modules, and shipped a customized Cockpit build with Entra ID sign-in, removing ~77K lines of legacy code",
-            "Rebuilt the provisioning app in Rust/Tauri, used by every approved employee and contractor: an Entra ID-secured server supplies the device credentials, which stay in the macOS Keychain or Windows Credential Manager",
-            "Introduced spec-driven development with AI coding agents (Claude Code, Codex), Beads for task tracking, and gated code review across the team's repositories, taking the team from small agent tasks to whole projects",
-            "As a spare-time side project, prototyped an Elixir/OTP successor to the RFID loss-prevention platform, with restart-safe alarm processing and alarm strategies operators can change without new code"
-          ]
+          "start": 0
         },
         {
           "title": "Before AI coding agents (2019–2024)",
-          "highlights": [
-            "Established the company's packaging and release standard: shared CI/CD on reusable GitHub Actions and a spec-tested Bash framework that builds Debian packages for Python, Rust, and TypeScript on arm64 and amd64, adopted by 30+ repositories in 3 offices",
-            "Built a self-hosted GitHub Actions platform on ephemeral runners: builds are 10x faster and reproducible, with no leftovers from other pipelines",
-            "Rebuilt the APT repository server around filesystem watchers and a cached index: packages publish in under a minute instead of hours",
-            "Redesigned the device OS packages around Linux standards instead of home-grown conventions, removing ~44K lines of legacy code, and led EN 18031 hardening",
-            "Strengthened device security by replacing custom privilege handling with sudo rules, polkit, and Cockpit's native APIs, and added Entra ID sign-in (OIDC) with role-based access to the device UIs",
-            "Built a generic GPIO REST service for CPU GPIO and latched or unlatched I2C expanders; a YAML file is all a new device needs",
-            "Led the Python service that provisions, monitors, and updates networked RFID and EAS readers, adding three hardware families and over-the-air firmware updates over MQTT",
-            "Created the Copier templates new projects start from, with the shared CI/CD, packaging, and UI tooling built in, including the REST service base behind Checkpoint's Readfinity Core reader software"
-          ]
+          "start": 5
         }
       ]
     },

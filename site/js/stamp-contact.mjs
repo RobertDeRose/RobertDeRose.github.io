@@ -1,9 +1,28 @@
-// Writes contact details into the build-time resume PDF, at the spots the build
-// reserved for them (see scripts/resume-pdf.mjs). Shared by the browser download
-// button and the local build, so both produce the same file.
-//
-// lib is pdf-lib ({ PDFDocument, PDFString, rgb, setCharacterSpacing }) plus fontkit; the browser
-// passes the vendored globals and Node passes the npm modules.
+/** @typedef {{email: string, phone: string}} Contact */
+
+/**
+ * Coordinates and sizes are in PDF points. Each (x, y) marks the left end of
+ * a first-page baseline measured from the lower left. RGB channels range from 0 to 1.
+ * @typedef {{key: string, x: number, y: number, width: number, size: number,
+ *     color: !Array<number>}} ContactSlot
+ */
+
+/** @typedef {{font: string, slots: !Array<!ContactSlot>}} ContactLayout */
+
+/**
+ * @typedef {{PDFDocument: !Function, PDFString: !Function, rgb: !Function,
+ *     setCharacterSpacing: !Function, fontkit: !Object}} PdfLibraries
+ */
+
+/**
+ * Adds text and links in each reserved slot that has a contact value.
+ * @param {!PdfLibraries} lib pdf-lib exports and fontkit from Node or browser globals.
+ * @param {(!Uint8Array|!ArrayBuffer)} pdfBytes Unstamped PDF.
+ * @param {(!Uint8Array|!ArrayBuffer)} fontBytes Shared font for every slot.
+ * @param {!ContactLayout} layout
+ * @param {!Contact} contact
+ * @return {!Promise<!Uint8Array>} Completed PDF bytes.
+ */
 export async function stampContact(lib, pdfBytes, fontBytes, layout, contact) {
   const { PDFDocument, PDFString, rgb, setCharacterSpacing, fontkit } = lib;
   // Keep the document properties the build set (title, author) instead of pdf-lib's defaults.

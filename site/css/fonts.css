@@ -1,0 +1,13 @@
+:root {
+  --display: Anton, Impact, sans-serif;
+  --sans: "Red Hat Display", system-ui, sans-serif;
+  --mono: "Red Hat Mono", ui-monospace, monospace;
+}
+
+/* Static faces keep PDF text selectable in Preview. */
+@font-face { font-family: "Anton"; font-weight: 400; font-display: swap; src: url("../fonts/Anton-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Red Hat Display"; font-weight: 400; font-display: swap; src: url("../fonts/RedHatDisplay-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Red Hat Display"; font-weight: 500; font-display: swap; src: url("../fonts/RedHatDisplay-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Red Hat Display"; font-weight: 700; font-display: swap; src: url("../fonts/RedHatDisplay-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Red Hat Mono"; font-weight: 400; font-display: swap; src: url("../fonts/RedHatMono-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Red Hat Mono"; font-weight: 500; font-display: swap; src: url("../fonts/RedHatMono-Medium.woff2") format("woff2"); }
