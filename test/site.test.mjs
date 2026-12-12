@@ -165,6 +165,29 @@ test("print, reveal, browser download and private PDF agree on overrides", async
   assert.ok(await zoom() < letter);
 });
 
+test("enabling reduced motion restores the name mid-animation", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1");
+  await name.hover();
+  // Wait until the letters have flown beyond the initial shake.
+  await page.waitForFunction(() => [...document.querySelectorAll("h1 .ch")].some((letter) =>
+    Math.abs(new DOMMatrix(getComputedStyle(letter).transform).m42) > 12));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
+  assert.ok(await name.locator(".ch").evaluateAll((letters) => letters.every((letter) => {
+    const style = getComputedStyle(letter);
+    return style.transform === "none" && style.opacity === "1";
+  })));
+
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await name.hover();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
+});
+
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

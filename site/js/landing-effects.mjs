@@ -2,6 +2,7 @@
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const R = 24, cellW = Math.sqrt(3) * R, cellH = 1.5 * R;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
+let reduced = motion.matches;
 let W, H;
 const mouse = { x: -999, y: -999 }, ripples = [];
 let tint = [111, 156, 255], pos = 0;
@@ -17,7 +18,7 @@ const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8)
  * @param {number} speed
  */
 export function ripple(x, y, color, speed) {
-  if (!motion.matches) ripples.push({ x, y, t: 0, rgb: rgb(color), s: speed });
+  if (!reduced) ripples.push({ x, y, t: 0, rgb: rgb(color), s: speed });
 }
 
 /**
@@ -29,7 +30,7 @@ export function tintLattice(position, start, end = start) {
   pos = position;
   const a = rgb(start), b = rgb(end);
   tint = a.map((v, k) => Math.round(v + (b[k] - v) * (position % 1)));
-  if (motion.matches) frame();
+  if (reduced) frame();
 }
 
 function size() {
@@ -76,20 +77,20 @@ function frame() {
     }
   }
   t++;
-  if (!motion.matches) requestAnimationFrame(frame);
+  if (!reduced) requestAnimationFrame(frame);
 }
 
-motion.addEventListener("change", () => {
+motion.addEventListener("change", (event) => {
+  reduced = event.matches;
   ripples.length = 0;
-  if (!motion.matches) frame();
+  if (!reduced) frame();
 });
-if (!motion.matches) frame();
+if (!reduced) frame();
 
 // Hovering the name shakes its letters harder and harder; after three seconds
 // they blow apart, the lattice ripples in every project color, and they return.
 /** @param {!Array<string>} colors */
 export function animateName(colors) {
-  if (motion.matches) return;
   const h1 = document.querySelector(".intro h1");
   const chars = [];
   const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
@@ -100,7 +101,22 @@ export function animateName(colors) {
     t.replaceWith(frag);
   });
   const FUSE = 3000;
-  let state = "idle", start = 0, raf = 0, parts = [];
+  let state = "idle", start = 0, raf = 0;
+  const timers = [];
+
+  /** @param {boolean} transition Whether to ease the letters back into place. */
+  function reset(transition) {
+    state = "idle";
+    cancelAnimationFrame(raf);
+    for (const timer of timers) clearTimeout(timer);
+    timers.length = 0;
+    for (const c of chars) {
+      c.classList.toggle("settle", transition);
+      c.style.transform = "";
+      c.style.opacity = "";
+    }
+  }
+
   /** @param {number} now */
   function shake(now) {
     if (state !== "shaking") return;
@@ -112,8 +128,10 @@ export function animateName(colors) {
   function explode() {
     state = "exploding";
     const hr = h1.getBoundingClientRect(), cx = hr.left + hr.width / 2, cy = hr.top + hr.height / 2;
-    colors.forEach((c, i) => setTimeout(() => ripple(cx, cy, c, 1.6 - i * .12), i * 90));
-    parts = chars.map(c => {
+    colors.forEach((c, i) => {
+      timers.push(setTimeout(() => ripple(cx, cy, c, 1.6 - i * .12), i * 90));
+    });
+    const parts = chars.map(c => {
       const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, d = Math.hypot(dx, dy) || 1;
       const sp = 14 + Math.random() * 16;
       c.classList.remove("settle");
@@ -132,20 +150,28 @@ export function animateName(colors) {
   function reform() {
     chars.forEach((c, i) => {
       c.style.opacity = "0"; c.style.transform = "translate(0,-40px) scale(.4)";
-      setTimeout(() => { c.classList.add("settle"); c.style.opacity = "1"; c.style.transform = ""; }, 500 + i * 60);
+      timers.push(setTimeout(() => {
+        c.classList.add("settle");
+        c.style.opacity = "1";
+        c.style.transform = "";
+      }, 500 + i * 60));
     });
-    setTimeout(() => { state = h1.matches(":hover") ? "spent" : "idle"; }, 500 + chars.length * 60 + 500);
+    timers.push(setTimeout(() => {
+      timers.length = 0;
+      state = h1.matches(":hover") ? "spent" : "idle";
+    }, 1000 + chars.length * 60));
   }
+  motion.addEventListener("change", (event) => {
+    if (event.matches) reset(false);
+  });
   h1.addEventListener("pointerenter", () => {
-    if (motion.matches || state !== "idle") return;
+    if (reduced || state !== "idle") return;
     state = "shaking"; start = performance.now();
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);
   });
   h1.addEventListener("pointerleave", () => {
     if (state === "spent") state = "idle";
-    if (state !== "shaking") return;
-    state = "idle"; cancelAnimationFrame(raf);
-    chars.forEach(c => { c.classList.add("settle"); c.style.transform = ""; });
+    if (state === "shaking") reset(true);
   });
 }
