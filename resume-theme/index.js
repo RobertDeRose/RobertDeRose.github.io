@@ -132,7 +132,7 @@ function header(b, details, rules) {
     </div>
     <div class="actions">
       <button class="btn" type="button" id="pdf" data-name="${esc(b.name)}"${details.email ? ` data-e="${hide(details.email)}"` : ""}${details.phone ? ` data-p="${hide(details.phone)}"` : ""}>Download PDF</button>
-      ${b.url ? `<a class="btn ghost" href="${esc(b.url)}">Projects</a>` : ""}
+      ${b.url ? `<a class="btn secondary" href="${esc(b.url)}">Projects</a>` : ""}
     </div>
   </header>
   ${b.summary ? `<div class="summary">${paras(b.summary)}</div>` : ""}`;
@@ -258,6 +258,7 @@ export function render(resume, contact = { email: "", phone: "" }) {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/buttons.css">
 <link rel="stylesheet" href="css/resume.css">
 <style>${printRules}${CONTACT_ICONS}${rules.join("")}</style>
 </head>

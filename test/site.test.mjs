@@ -366,6 +366,35 @@ test("direct scrolling transfers focus only from the outgoing panel", async (t) 
   assert.ok(await about.evaluate((el) => el.matches(":focus")));
 });
 
+test("keyboard focus rings stay visible on project and résumé actions", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const checkActions = async (buttons) => {
+    const actions = await buttons.all();
+    assert.equal(actions.length, 2);
+    for (const action of actions) {
+      await page.keyboard.press("Tab");
+      assert.ok(await action.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.matches(":focus-visible") && parseFloat(style.outlineWidth) >= 2 &&
+          style.clipPath === "none";
+      }), await action.textContent());
+    }
+  };
+
+  await page.goto("http://site.test/index.html");
+  await page.locator("button.hex").first().focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("h2:focus");
+  await checkActions(page.locator(".cta").first().locator("a"));
+
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".contact a").last().focus();
+  await checkActions(page.locator(".actions .btn"));
+});
+
 test("keyboard navigation stays aligned and short or reduced-motion layouts stack", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
