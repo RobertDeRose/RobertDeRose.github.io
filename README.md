@@ -51,7 +51,9 @@ set to a nonempty value, the build ignores the file and disables private output.
 the page can read them. Only provide details intended for visitors.
 
 Chrome prints `dist/resume.html` on Letter paper using bundled fonts. The build
-rejects more than two pages. The public `dist/resume.pdf` leaves contact text
+rejects more than two pages. Each contact must fit on one line within the
+first page's margins. If a value is too wide, the build names the field and
+stops before writing the PDFs. The public `dist/resume.pdf` leaves contact text
 blank. `dist/resume-pdf.json` records its first-page positions and font. Download
 PDF and the local private build both use `site/js/stamp-contact.mjs` to add text
 and links. A failed browser download opens the print dialog with the print

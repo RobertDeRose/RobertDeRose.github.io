@@ -120,6 +120,15 @@ test("CI ignores local contacts and never writes a private PDF", (t) => {
   assert.throws(() => build(true, { CI: "true", ...overrides }), /outside CI/);
 });
 
+test("oversized contact values fail before a clipped PDF is written", (t) => {
+  const { build, dist, pdf } = fixture(t);
+  const email = "a".repeat(60) + "@" + "b".repeat(60) + "." + "c".repeat(60) + ".test";
+  assert.throws(() => build(true, { ...overrides, RESUME_EMAIL: email }), /email.*printable width/i);
+  assert.equal(existsSync(pdf), false);
+  assert.throws(() => build(false, { RESUME_PHONE: "1".repeat(150) }), /phone.*printable width/i);
+  assert.equal(existsSync(join(dist, "resume.pdf")), false);
+});
+
 test("a missing print font fails the build instead of changing typography", (t) => {
   const { build, cwd } = fixture(t);
   rmSync(join(cwd, "site/fonts/Anton-Regular.woff2"));

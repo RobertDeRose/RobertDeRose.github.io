@@ -4,16 +4,18 @@ import { pathToFileURL } from "node:url";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFString, rgb, setCharacterSpacing } from "pdf-lib";
 import { chromium } from "playwright-core";
-import { paper, pointPerPixel, printWidth } from "../resume-theme/print.js";
+import { paper, pointPerPixel, printHeight, printWidth } from "../resume-theme/print.js";
 import { stampContact } from "../site/js/stamp-contact.mjs";
 
 /** @import {Contact, ContactLayout} from "../site/js/stamp-contact.mjs" */
 
 /**
  * Measures the hidden contact text in Chrome before printing.
+ * @param {{width: number, height: number}} area Printable Letter area in CSS pixels.
  * @return {!Promise<!Array<!Object>>} Baselines in CSS pixels from the top left.
+ * @throws {Error} If a font is missing or a contact falls outside the printable area.
  */
-async function measureContacts() {
+async function measureContacts(area) {
   document.documentElement.classList.add("pdf-build");
   await document.fonts.ready;
   // A successful navigation can still leave the heading in a fallback font.
@@ -31,12 +33,21 @@ async function measureContacts() {
     el.prepend(start);
     el.append(end);
     const box = start.getBoundingClientRect();
+    const right = end.getBoundingClientRect().left;
+    // Chrome can shrink the entire printout to fit an overflowing contact.
+    const bounds = el.getBoundingClientRect();
+    if (bounds.left < 0 || Math.max(bounds.right, right) > area.width) {
+      throw new Error(`The ${el.dataset.c} exceeds the printable width. Use a shorter value.`);
+    }
+    if (bounds.top < 0 || bounds.bottom > area.height) {
+      throw new Error(`The ${el.dataset.c} must fit on the first page.`);
+    }
     const style = getComputedStyle(el);
     return {
       key: el.dataset.c,
       x: box.left,
       y: box.top,
-      width: end.getBoundingClientRect().left - box.left,
+      width: right - box.left,
       size: parseFloat(style.fontSize) * el.currentCSSZoom,
       color: style.color.match(/[\d.]+/g).slice(0, 3).map((c) => Number(c) / 255),
     };
@@ -55,7 +66,7 @@ export async function printResume(basics) {
     const page = await browser.newPage({ viewport: { width: Math.ceil(printWidth), height: 2000 } });
     await page.emulateMedia({ media: "print" });
     await page.goto(pathToFileURL(resolve("dist/resume.html")).href);
-    const marks = await page.evaluate(measureContacts);
+    const marks = await page.evaluate(measureContacts, { width: printWidth, height: printHeight });
     const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });
     const doc = await PDFDocument.load(printed);
     if (doc.getPageCount() > 2) {
