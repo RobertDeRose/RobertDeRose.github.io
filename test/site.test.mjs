@@ -232,6 +232,47 @@ test("reduced motion finishes the portrait and pauses the résumé background", 
   assert.equal(await moving("#hexface"), false);
 });
 
+test("project colors and literal text survive the build", async (t) => {
+  const { build, cwd, dist } = fixture(t);
+  const projects = JSON.parse(readFileSync(join(cwd, "projects.json"), "utf8"));
+  const resume = JSON.parse(readFileSync(join(cwd, "resume.json"), "utf8"));
+  const first = projects[0];
+  first.title = "C <Tools>";
+  first.group = "Tools &amp; libraries";
+  first.description = "Include <stdio.h> in your program.";
+  first.tags = ["<vector>", "a & b"];
+  resume.projects.find((p) => p.name === first.project).color = "#aBc";
+  writeFileSync(join(cwd, "projects.json"), JSON.stringify(projects));
+  writeFileSync(join(cwd, "resume.json"), JSON.stringify(resume));
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+
+  await t.test("names, descriptions and tags render as plain text", async () => {
+    const panel = page.locator(".panel").nth(1);
+    assert.equal(await panel.locator("p").textContent(), first.description);
+    assert.deepEqual(await panel.locator(".tags span").allTextContents(), first.tags);
+    assert.ok((await panel.locator(".num").textContent()).endsWith(first.group));
+    for (const selector of ["h2", ".ghost", "button.hex b", ".rail button:nth-child(2)"]) {
+      assert.equal(await page.locator(selector).first().textContent(), first.title);
+    }
+  });
+
+  await t.test("the lattice matches three- and six-digit project colors", async () => {
+    for (const i of [1, 2]) {
+      await page.locator(".snap").nth(i).evaluate((snap) => snap.scrollIntoView());
+      await page.waitForSelector(`.panel:nth-child(${i + 1}):not([inert])`);
+      const colors = await page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const label = document.querySelector(".panel:not([inert]) .num");
+        const stroke = document.querySelector("#c").getContext("2d").strokeStyle;
+        return [getComputedStyle(label).color, stroke].map((value) => value.match(/\d+/g).slice(0, 3));
+      });
+      assert.deepEqual(colors[0], colors[1]);
+    }
+  });
+});
+
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

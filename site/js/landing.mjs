@@ -4,40 +4,41 @@ import { animateName, ripple, tintLattice } from "./landing-effects.mjs";
 const track = document.getElementById("track");
 const story = document.getElementById("story");
 const rail = document.getElementById("rail");
-const comb = document.getElementById("comb");
+const template = document.getElementById("project");
+const rows = document.querySelectorAll(".comb .tiles");
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const colors = [track.firstElementChild.style.getPropertyValue("--pc"), ...projects.map((p) => p.color)];
+const total = String(projects.length).padStart(2, "0");
 
-track.insertAdjacentHTML("beforeend", projects.map((p, i) => `
-  <div class="panel" style="--pc:${p.color}">
-    <div class="ghost" aria-hidden="true">${p.name}</div>
-    <div class="inner">
-      <div>
-        <div class="num">${String(i + 1).padStart(2, "0")} / ${String(projects.length).padStart(2, "0")} · ${p.group}</div>
-        <h2 tabindex="-1">${p.name}</h2>
-        <p>${p.description}</p>
-        <div class="tags">${p.tags.map((tag) => `<span>${tag}</span>`).join("")}</div>
-        <div class="cta"><a href="${p.site}">Project site</a><a href="${p.code}">View source</a></div>
-        <button class="back" type="button">← All projects</button>
-      </div>
-      <div class="side">
-        <div class="art"><span><img src="${p.image}" alt=""></span></div>
-      </div>
-    </div>
-  </div>`).join(""));
+projects.forEach((project, i) => {
+  const index = i + 1;
+  const fragment = template.content.cloneNode(true);
+  const panel = fragment.querySelector(".panel");
+  const tile = fragment.querySelector(".hex");
+  panel.style.setProperty("--pc", project.color);
+  tile.style.setProperty("--hc", project.color);
+  for (const label of fragment.querySelectorAll(".ghost, h2, b")) label.textContent = project.name;
+  for (const image of fragment.querySelectorAll("img")) image.src = project.image;
 
-const tiles = projects.map((p, i) => `
-  <button class="hex" type="button" data-i="${i + 1}" style="--hc:${p.color}">
-    <span><img src="${p.image}" alt=""><b>${p.name}</b></span>
-  </button>`);
-comb.innerHTML = `
-  <div class="r"><div class="hex me" style="--hc:#ef4b5f">
-    <span><img src="img/robborg.webp" alt="Robert DeRose, illustrated as a cyborg"></span>
-  </div></div>
-  <div class="r">${tiles.slice(0, 2).join("")}</div>
-  <div class="r">${tiles.slice(2).join("")}</div>`;
-rail.innerHTML = ["About", ...projects.map((p) => p.name)]
-  .map((name, i) => `<button type="button" data-i="${i}">${name}</button>`).join("");
+  panel.querySelector(".num").textContent = `${String(index).padStart(2, "0")} / ${total} · ${project.group}`;
+  panel.querySelector("p").textContent = project.description;
+  panel.querySelector(".site").href = project.site;
+  panel.querySelector(".code").href = project.code;
+  const tags = panel.querySelector(".tags");
+  for (const tag of project.tags) {
+    const label = document.createElement("span");
+    label.textContent = tag;
+    tags.append(label);
+  }
+  panel.querySelector(".back").addEventListener("click", () => goTo(0));
+  tile.addEventListener("pointerenter", () => pulse(tile, index, .8));
+  tile.addEventListener("click", () => {
+    pulse(tile, index, 1.5);
+    goTo(index);
+  });
+  track.append(panel);
+  rows[i < 2 ? 0 : 1].append(tile);
+});
 
 const panels = [...track.children];
 const last = panels.length - 1;
@@ -49,18 +50,13 @@ panels.forEach((panel, i) => {
   snap.className = "snap";
   snap.style.top = `calc((100% - 100vh) * ${i / last})`;
   story.appendChild(snap);
-  panel.querySelector(".back")?.addEventListener("click", () => goTo(0));
-  rail.children[i].addEventListener("click", () => goTo(i));
-});
 
-for (const tile of comb.querySelectorAll("button.hex[data-i]")) {
-  const index = Number(tile.dataset.i);
-  tile.addEventListener("pointerenter", () => pulse(tile, index, .8));
-  tile.addEventListener("click", () => {
-    pulse(tile, index, 1.5);
-    goTo(index);
-  });
-}
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = i === 0 ? "About" : projects[i - 1].name;
+  button.addEventListener("click", () => goTo(i));
+  rail.append(button);
+});
 
 /**
  * @param {!Element} element

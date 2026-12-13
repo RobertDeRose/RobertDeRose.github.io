@@ -7,10 +7,14 @@ let W, H;
 const mouse = { x: -999, y: -999 }, ripples = [];
 let tint = [111, 156, 255], pos = 0;
 /**
- * @param {string} h
+ * @param {string} color Three- or six-digit CSS hex color.
  * @return {!Array<number>}
  */
-const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+function rgb(color) {
+  const hex = color.slice(1);
+  const value = parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16);
+  return [value >> 16, (value >> 8) & 255, value & 255];
+}
 /**
  * @param {number} x
  * @param {number} y
