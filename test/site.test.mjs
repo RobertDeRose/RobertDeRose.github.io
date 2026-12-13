@@ -312,17 +312,61 @@ test("project colors and literal text survive the build", async (t) => {
   });
 });
 
-test("the introduction stands alone if project navigation fails to load", async (t) => {
+test("a sixth project starts a new row on narrow screens", async (t) => {
+  const { build, cwd, dist } = fixture(t);
+  const path = join(cwd, "projects.json");
+  const [project] = JSON.parse(readFileSync(path));
+  const projects = Array.from({ length: 6 }, (_, i) => ({ ...project, title: `Project ${i + 1}` }));
+  writeFileSync(path, JSON.stringify(projects));
+  build(false);
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("http://site.test/index.html");
+  const tiles = page.locator("button.hex");
+  assert.equal(await tiles.count(), 6);
+  assert.ok(await tiles.evaluateAll((buttons) => buttons.every((button) => {
+    const box = button.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth;
+  })));
+  await tiles.last().click();
+  assert.equal(await page.locator("h2:focus").textContent(), "Project 6");
+});
+
+test("project navigation and the résumé work without a canvas context", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
-  await page.route("**/landing.mjs", (route) => route.abort());
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   await page.goto("http://site.test/index.html");
-  assert.ok(await page.locator(".intro a[href='resume.html']").isVisible());
-  assert.ok(await page.locator(".hint").isHidden());
-  assert.ok(await page.locator(".rail").isHidden());
-  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  assert.ok(await page.locator("button.hex").count());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("button.hex").first().click();
+  assert.equal(await page.locator("h2:focus").textContent(), "AtomixOS");
+  assert.ok(await page.locator(".cta a").first().isVisible());
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("http://site.test/resume.html");
+  await page.locator("#avatar").evaluate((image) => image.decode());
+  assert.ok(await page.locator("#pdf").isEnabled());
 });
+
+for (const empty of [false, true]) {
+  const reason = empty ? "the project list is empty" : "navigation fails to load";
+  test(`the introduction stands alone if ${reason}`, async (t) => {
+    const { build, cwd, dist } = fixture(t);
+    if (empty) writeFileSync(join(cwd, "projects.json"), "[]");
+    build(false);
+    const page = await openSite(t, dist);
+    if (!empty) await page.route("**/landing.mjs", (route) => route.abort());
+    await page.goto("http://site.test/index.html");
+    assert.ok(await page.locator(".intro a[href='resume.html']").isVisible());
+    assert.ok(await page.locator(".hint").isHidden());
+    assert.ok(await page.locator(".rail").isHidden());
+    assert.equal(await page.locator(".snap").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  });
+}
 
 test("tabbing during smooth scrolling keeps the new focus choice", async (t) => {
   const { build, dist } = fixture(t);

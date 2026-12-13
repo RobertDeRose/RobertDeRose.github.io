@@ -22,7 +22,7 @@ function rgb(color) {
  * @param {number} speed
  */
 export function ripple(x, y, color, speed) {
-  if (!reduced) ripples.push({ x, y, t: 0, rgb: rgb(color), s: speed });
+  if (ctx && !reduced) ripples.push({ x, y, t: 0, rgb: rgb(color), s: speed });
 }
 
 /**
@@ -31,6 +31,7 @@ export function ripple(x, y, color, speed) {
  * @param {string=} end
  */
 export function tintLattice(position, start, end = start) {
+  if (!ctx) return;
   pos = position;
   const a = rgb(start), b = rgb(end);
   tint = a.map((v, k) => Math.round(v + (b[k] - v) * (position % 1)));
@@ -44,9 +45,7 @@ function size() {
   cv.height = H * devicePixelRatio;
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
 }
-size();
-addEventListener("resize", size);
-addEventListener("pointermove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
 /**
  * @param {number} x
  * @param {number} y
@@ -87,9 +86,14 @@ function frame() {
 motion.addEventListener("change", (event) => {
   reduced = event.matches;
   ripples.length = 0;
-  if (!reduced) frame();
+  if (ctx && !reduced) frame();
 });
-if (!reduced) frame();
+if (ctx) {
+  size();
+  addEventListener("resize", size);
+  addEventListener("pointermove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  frame();
+}
 
 // Hovering the name shakes its letters harder and harder; after three seconds
 // they blow apart, the lattice ripples in every project color, and they return.

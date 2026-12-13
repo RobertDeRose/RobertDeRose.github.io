@@ -73,7 +73,8 @@ opens the print dialog with the print stylesheet.
   animation directions. Each `project` matches a résumé project name. The
   build takes the shared URL and three- or six-digit hex color from
   `resume.json`. Set `title` for a shorter landing page name. Project names,
-  groups, descriptions and tags display as plain text.
+  groups, descriptions and tags display as plain text. Project tiles alternate
+  between rows of two and three. An empty list leaves just the introduction.
 - `site/index.html` holds the introduction. `site/css/` holds the stylesheets
   and `site/js/` holds browser behavior. Short or narrow screens and reduced
   motion use a vertical project list. Enabling reduced motion while the site

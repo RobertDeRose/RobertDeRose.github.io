@@ -33,6 +33,7 @@ function hex(ctx, x, y, radius, rotation = 0) {
 function drawLattice(motion) {
   const canvas = document.getElementById("lattice");
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
   const radius = 24, dx = Math.sqrt(3) * radius, dy = 1.5 * radius;
   let reduced = motion.matches, raf = 0;
   let mx = -999, my = -999, time = 0;
@@ -78,6 +79,7 @@ function mosaic(image, motion) {
   if (motion.matches) return;
   const canvas = document.getElementById("hexface");
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
   const width = canvas.clientWidth, height = canvas.clientHeight;
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const w = image.naturalWidth * scale, h = image.naturalHeight * scale;

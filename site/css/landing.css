@@ -10,7 +10,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; point
 .story { position: relative; z-index: 1; }
 .sticky { height: 100vh; overflow: clip; }
 /* Keep the intro usable on its own until navigation has been wired up. */
-html:not(.projects-ready) :is(.hint, .rail, .tiles) { display: none; }
+html:not(.projects-ready) :is(.hint, .rail, .comb button) { display: none; }
 html:where(.projects-ready) { scroll-snap-type: y proximity; }
 :where(.projects-ready) .story { height: 900vh; }
 :where(.projects-ready) .sticky { position: sticky; top: 0; }
@@ -40,9 +40,18 @@ html:where(.projects-ready) { scroll-snap-type: y proximity; }
 .intro p { font-size: clamp(18px, 1.8vw, 22px); max-width: 32ch; color: var(--muted); }
 .intro nav { display: flex; gap: 20px; font: 15px var(--mono); }
 .intro nav a { color: var(--fg); }
-.comb { --w: min(140px, 12vw); --h: calc(var(--w) * 1.1547); display: flex; flex-direction: column; align-items: center; justify-self: center; }
-.comb .r { display: flex; gap: 6px; }
-.comb .r + .r { margin-top: calc(var(--h) * -.25 + 6px); }
+/* Each hexagon spans two columns. Offset every fifth tile to alternate rows of two and three. */
+.comb {
+  --w: min(140px, 12vw);
+  --h: calc(var(--w) * 1.1547);
+  --gap: 6px;
+  display: grid;
+  justify-self: center;
+  gap: var(--gap);
+  grid-template-columns: repeat(6, calc((var(--w) - var(--gap)) / 2));
+}
+.comb button { grid-column: span 2; margin-top: calc(var(--h) * -.25); }
+.comb button:nth-of-type(5n + 1) { grid-column: 2 / span 2; }
 .hex { width: var(--w); height: var(--h); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--hc); padding: 2px; border: 0; cursor: pointer; font: inherit; color: inherit; transition: transform .35s cubic-bezier(.2,.9,.3,1.3); }
 .hex > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; clip-path: inherit; background: var(--tile); padding: 0 6px; text-align: center; transition: background .3s; }
 .hex img { width: 44%; height: 38%; object-fit: contain; transition: transform .4s; }
@@ -50,7 +59,7 @@ html:where(.projects-ready) { scroll-snap-type: y proximity; }
 .hex:hover, .hex:focus-visible { transform: scale(1.08); outline: none; }
 .hex:hover > span, .hex:focus-visible > span { background: color-mix(in srgb, var(--hc) 24%, var(--tile)); }
 .hex:hover img { transform: rotate(-10deg) scale(1.1); }
-.hex.me { cursor: default; }
+.hex.me { grid-column: 3 / span 2; cursor: default; }
 .hex.me > span { padding: 0; background: var(--tile); }
 .hex.me img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .hex.me:hover img { transform: scale(1.06); }

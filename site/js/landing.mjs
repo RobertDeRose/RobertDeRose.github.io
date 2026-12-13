@@ -5,7 +5,7 @@ const track = document.getElementById("track");
 const story = document.getElementById("story");
 const rail = document.getElementById("rail");
 const template = document.getElementById("project");
-const rows = document.querySelectorAll(".comb .tiles");
+const comb = document.querySelector(".comb");
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const colors = [track.firstElementChild.style.getPropertyValue("--pc"), ...projects.map((p) => p.color)];
 const total = String(projects.length).padStart(2, "0");
@@ -37,26 +37,13 @@ projects.forEach((project, i) => {
     goTo(index);
   });
   track.append(panel);
-  rows[i < 2 ? 0 : 1].append(tile);
+  comb.append(tile);
 });
 
 const panels = [...track.children];
 const last = panels.length - 1;
 let landed = 0;
 let focusTarget = null;
-
-panels.forEach((panel, i) => {
-  const snap = document.createElement("div");
-  snap.className = "snap";
-  snap.style.top = `calc((100% - 100vh) * ${i / last})`;
-  story.appendChild(snap);
-
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = i === 0 ? "About" : projects[i - 1].name;
-  button.addEventListener("click", () => goTo(i));
-  rail.append(button);
-});
 
 /**
  * @param {!Element} element
@@ -152,11 +139,26 @@ function cancelFocusTransfer() {
 }
 
 animateName(colors);
-addEventListener("scroll", update, { passive: true });
-// A new focus choice takes priority over the destination of a smooth scroll.
-addEventListener("focusin", cancelFocusTransfer);
-addEventListener("scrollend", cancelFocusTransfer);
-addEventListener("resize", update);
-motion.addEventListener("change", update);
-document.documentElement.classList.add("projects-ready");
-update();
+if (projects.length) {
+  panels.forEach((panel, i) => {
+    const snap = document.createElement("div");
+    snap.className = "snap";
+    snap.style.top = `calc((100% - 100vh) * ${i / last})`;
+    story.append(snap);
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = i === 0 ? "About" : projects[i - 1].name;
+    button.addEventListener("click", () => goTo(i));
+    rail.append(button);
+  });
+
+  addEventListener("scroll", update, { passive: true });
+  // A new focus choice takes priority over the destination of a smooth scroll.
+  addEventListener("focusin", cancelFocusTransfer);
+  addEventListener("scrollend", cancelFocusTransfer);
+  addEventListener("resize", update);
+  motion.addEventListener("change", update);
+  document.documentElement.classList.add("projects-ready");
+  update();
+}
