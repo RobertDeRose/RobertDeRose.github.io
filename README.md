@@ -89,8 +89,9 @@ opens the print dialog with the print stylesheet.
 ## Test and deploy
 
 Run `mise run test` to validate the résumé schema and run the Node and Chrome
-tests. They build temporary copies with synthetic contacts. Neither the local
-contact file nor the existing output directories are used.
+tests. The Site tests workflow runs the same command on pull requests. It uses
+read-only repository access and synthetic contacts. The tests build temporary
+copies, leaving local contact files and existing output directories untouched.
 
 Pushing to `main` or manually running the Pages workflow runs the tests, builds
 with the optional `RESUME_EMAIL` and `RESUME_PHONE` GitHub Actions secrets and
