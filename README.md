@@ -67,8 +67,9 @@ opens the print dialog with the print stylesheet.
   boundaries when moving bullets between groups.
 - The local [JSON Resume](https://jsonresume.org/) theme in `resume-theme/`
   renders the same job wording on screen and paper. Dates show the year or month
-  and year. `projects[].printOnly` adds a project only on paper. The `openSource`
-  footer appears only on screen.
+  and year. Projects appear in both formats by default. Set `webOnly` on a
+  project to omit it from print and PDF, or `printOnly` to omit it from the
+  web résumé. The `openSource` footer appears only on screen.
 - `projects.json` sets the landing page order, images, descriptions, tags and
   animation directions. Each `project` matches a résumé project name. The
   build takes the shared URL and three- or six-digit hex color from

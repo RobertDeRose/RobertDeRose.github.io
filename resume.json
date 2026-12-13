@@ -141,6 +141,7 @@
     },
     {
       "name": "container-krun-runtime",
+      "webOnly": true,
       "url": "https://robertderose.github.io/container-krun-runtime/",
       "startDate": "2026",
       "description": "libkrun virtualization runtime for Apple's container; reclaims freed memory for macOS.",
@@ -159,6 +160,7 @@
     },
     {
       "name": "container-compose-plugin",
+      "webOnly": true,
       "url": "https://robertderose.github.io/container-compose-plugin/",
       "startDate": "2026",
       "description": "Unmodified Docker Compose for Apple's container CLI.",
@@ -176,6 +178,7 @@
     },
     {
       "name": "HexBox",
+      "webOnly": true,
       "url": "https://robertderose.github.io/nix-hex-box/",
       "startDate": "2026",
       "description": "On-demand ARM64 Linux Nix builder for nix-darwin, in Apple's container.",
