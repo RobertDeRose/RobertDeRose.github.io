@@ -1,10 +1,10 @@
 {
   "basics": {
     "name": "Robert DeRose",
-    "label": "Systems & Platform Engineering | Embedded Linux & IoT",
+    "label": "Platform Engineering | Distributed Systems & IoT",
     "image": "img/avatar.webp",
     "url": "https://robertderose.github.io",
-    "summary": "I build software that bridges hardware and the cloud: embedded Linux, IoT device management, mesh messaging, and the CI/CD to ship it. Shipping code since 2010 in Python, Java, Elixir, Go, Rust, TypeScript, and Nix: the right tool for each job.\n\nFor 3 years I've been the lead engineer for SFERO, Checkpoint's best-selling new product, with large deployments worldwide, and for the CI/CD the whole company ships on. Since 2025 I've worked agent-first with models from Anthropic and OpenAI, using spec-driven development and Beads. Working this way, I made a ~64K-line custom DDS messaging prototype unnecessary by packaging Zenoh with an MQTT bridge in ~2 weeks.",
+    "summary": "I lead engineering for SFERO, an RFID loss prevention system deployed in stores worldwide. Teams in three offices use the CI/CD standard I established to release software from more than 30 repositories.\n\nMy systems modernization work spans embedded Linux and backend services, from device messaging to database migrations for SQL Server and MySQL. My DevSecOps work includes reproducible builds and mutual TLS across a fleet of connected devices.",
     "profiles": [
       {
         "network": "LinkedIn",
@@ -24,30 +24,34 @@
       "position": "Senior Software Engineer",
       "location": "Thorofare, NJ",
       "startDate": "2019-09-19",
-      "summary": "Lead engineer for SFERO, Checkpoint's best-selling new product, since 2023, with large deployments worldwide.",
+      "summary": "Lead engineer for SFERO since 2023, responsible for device software and company-wide CI/CD.",
       "highlights": [
-        "Replaced a multicast-based, ~64K-line custom DDS messaging prototype (5 months of work) with a packaged Zenoh/MQTT platform in ~2 weeks, adding mutual TLS (mTLS) across the device fleet, per-application leader election, and a React operator console",
-        "Rewrote every device UI as React 19 and PatternFly 6 modules on Vite with custom mise tooling, consolidated overlapping Cockpit modules, and shipped a customized Cockpit build with Entra ID sign-in, removing ~77K lines of legacy code",
-        "Rebuilt the provisioning app in Rust/Tauri, used by every approved employee and contractor: an Entra ID-secured server supplies the device credentials, which stay in the macOS Keychain or Windows Credential Manager",
-        "Introduced spec-driven development with AI coding agents (Claude Code, Codex), Beads for task tracking, and gated code review across the team's repositories, taking the team from small agent tasks to whole projects",
-        "As a spare-time side project, prototyped an Elixir/OTP successor to the RFID loss-prevention platform, with restart-safe alarm processing and alarm strategies operators can change without new code",
-        "Established the company's packaging and release standard: shared CI/CD on reusable GitHub Actions and a spec-tested Bash framework that builds Debian packages for Python, Rust, and TypeScript on arm64 and amd64, adopted by 30+ repositories in 3 offices",
-        "Built a self-hosted GitHub Actions platform on ephemeral runners: builds are 10x faster and reproducible, with no leftovers from other pipelines",
-        "Rebuilt the APT repository server around filesystem watchers and a cached index: packages publish in under a minute instead of hours",
-        "Redesigned the device OS packages around Linux standards instead of home-grown conventions, removing ~44K lines of legacy code, and led EN 18031 hardening",
-        "Strengthened device security by replacing custom privilege handling with sudo rules, polkit, and Cockpit's native APIs, and added Entra ID sign-in (OIDC) with role-based access to the device UIs",
-        "Built a generic GPIO REST service for CPU GPIO and latched or unlatched I2C expanders; a YAML file is all a new device needs",
-        "Led the Python service that provisions, monitors, and updates networked RFID and EAS readers, adding three hardware families and over-the-air firmware updates over MQTT",
-        "Created the Copier templates new projects start from, with the shared CI/CD, packaging, and UI tooling built in, including the REST service base behind Checkpoint's Readfinity Core reader software"
+        "Standardized CI/CD across 30+ repositories in three offices. Reusable GitHub Actions and a tested Bash framework build Debian packages for Python, Rust and TypeScript on arm64 and amd64",
+        "Made builds reproducible and 10× faster by running each GitHub Actions job on a fresh self-hosted runner",
+        "Cut APT publishing time from hours to under a minute with filesystem watchers and a cached package index",
+        "Built Copier templates for CI/CD, packaging and UI development, including the REST service template behind Readfinity Core",
+        "Introduced spec-driven development with Claude Code, Codex and Beads. Required code review helped the team expand its use of coding agents from individual tasks to whole projects",
+        "Replaced a roughly 64,000-line DDS messaging prototype in about two weeks using Zenoh and an MQTT bridge. Added mutual TLS (mTLS), per-application leader election and a React operator console",
+        "Led development of the Python service that provisions, monitors and updates RFID and EAS readers. Added three hardware families and over-the-air firmware updates over MQTT",
+        "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
+        "Built a GPIO REST service for CPU pins and latched or unlatched I2C expanders so teams can add devices through YAML configuration",
+        "Removed roughly 77,000 lines of legacy code by rebuilding device UIs with React 19, PatternFly 6 and Vite and consolidating overlapping Cockpit modules",
+        "Led EN 18031 hardening and redesigned device OS packages around Linux standards, removing roughly 44,000 lines of legacy code",
+        "Replaced custom privilege handling with sudo rules, polkit and Cockpit APIs. Added role-based access to device UIs through Microsoft Entra ID and OpenID Connect (OIDC)",
+        "Rebuilt the provisioning app in Rust and Tauri. It retrieves device credentials from an Entra ID-protected server and stores them in macOS Keychain or Windows Credential Manager"
       ],
       "highlightGroups": [
         {
-          "title": "With AI coding agents (2025–present)",
+          "title": "Engineering standards and delivery",
           "start": 0
         },
         {
-          "title": "Before AI coding agents (2019–2024)",
+          "title": "Distributed systems and connected devices",
           "start": 5
+        },
+        {
+          "title": "Modernization and DevSecOps",
+          "start": 9
         }
       ]
     },
@@ -58,8 +62,8 @@
       "startDate": "2018",
       "endDate": "2019",
       "highlights": [
-        "Built an automated upgrade system that took government customers straight from several major versions behind to the latest release, saving technicians hours to days per upgrade",
-        "Designed its database migration engine for MySQL, Microsoft SQL Server, and Actian Zen (PSQL), replacing years of schema changes tracked by hand in Excel",
+        "Automated upgrades across multiple major versions for government customers, saving technicians hours to days per upgrade",
+        "Designed a migration engine for Microsoft SQL Server, MySQL and Actian Zen, replacing manual schema tracking in Excel",
         "Led a team of three developers integrating Orbeon Forms into the product",
         "Migrated all source code from Subversion to Git and set up GitLab CI/CD"
       ]
@@ -298,9 +302,9 @@
     {
       "name": "Databases",
       "keywords": [
-        "PostgreSQL",
-        "MySQL",
         "Microsoft SQL Server",
+        "MySQL",
+        "PostgreSQL",
         "Actian Zen",
         "MongoDB"
       ]
