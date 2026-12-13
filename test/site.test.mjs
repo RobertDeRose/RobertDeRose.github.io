@@ -188,12 +188,31 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
 });
 
-test("the résumé background stops and restarts when reduced motion changes", async (t) => {
+test("reduced motion skips the portrait animation while the image is loading", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
-  await page.goto("http://site.test/resume.html");
-  const moving = () => page.locator("#lattice").evaluate(async (canvas) => {
+  const image = Promise.withResolvers();
+  await page.route("**/img/avatar.webp", async (route) => {
+    await image.promise;
+    await route.fallback();
+  });
+  await page.goto("http://site.test/resume.html", { waitUntil: "domcontentloaded" });
+  const avatar = page.locator("#avatar");
+  assert.equal(await avatar.evaluate((img) => img.complete), false);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  image.resolve();
+  await avatar.evaluate((img) => img.decode());
+  assert.equal(await page.locator(".photo.mosaic").count(), 0);
+  assert.equal(await avatar.evaluate((img) => getComputedStyle(img).opacity), "1");
+});
+
+test("reduced motion finishes the portrait and pauses the résumé background", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/resume.html", { waitUntil: "domcontentloaded" });
+  const moving = (selector) => page.locator(selector).evaluate(async (canvas) => {
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     await frame();
     const before = canvas.toDataURL();
@@ -201,11 +220,16 @@ test("the résumé background stops and restarts when reduced motion changes", a
     return canvas.toDataURL() !== before;
   });
 
-  assert.ok(await moving());
+  await page.waitForSelector(".photo.mosaic:not(.ready)");
+  assert.ok(await moving("#hexface"));
+  assert.ok(await moving("#lattice"));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await moving(), false);
+  assert.equal(await moving("#hexface"), false);
+  assert.equal(await page.locator("#avatar").evaluate((img) => getComputedStyle(img).opacity), "1");
+  assert.equal(await moving("#lattice"), false);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  assert.ok(await moving());
+  assert.ok(await moving("#lattice"));
+  assert.equal(await moving("#hexface"), false);
 });
 
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {

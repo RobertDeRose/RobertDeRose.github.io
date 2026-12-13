@@ -72,7 +72,8 @@ stylesheet.
 - `site/index.html` holds the introduction. `site/css/` holds the stylesheets
   and `site/js/` holds browser behavior. Short or narrow screens and reduced
   motion use a vertical project list. Enabling reduced motion while the site
-  is open restores the name immediately and stops both background animations.
+  is open restores the name, shows the finished portrait and stops both
+  background animations. The portrait stays still if motion is enabled again.
   The résumé stacks its main sections in print, with two project columns and
   three skill columns.
 - `resume-theme/print.js` defines paper geometry and scaling.

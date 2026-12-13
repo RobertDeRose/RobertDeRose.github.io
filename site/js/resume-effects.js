@@ -3,7 +3,7 @@ if (!matchMedia("print").matches) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   drawLattice(motion);
   const avatar = document.getElementById("avatar");
-  if (avatar && !motion.matches) avatar.decode().then(() => mosaic(avatar)).catch(() => {
+  if (avatar && !motion.matches) avatar.decode().then(() => mosaic(avatar, motion)).catch(() => {
     // Keep the original photo if the image cannot be sampled.
     avatar.closest(".photo").classList.remove("mosaic");
     document.getElementById("hexface").remove();
@@ -71,8 +71,11 @@ function drawLattice(motion) {
 /**
  * Samples the cropped portrait and assembles it once. CSS handles the hover photo.
  * @param {!HTMLImageElement} image
+ * @param {!MediaQueryList} motion The reduced-motion preference.
  */
-function mosaic(image) {
+function mosaic(image, motion) {
+  // The preference can change while the image is decoding.
+  if (motion.matches) return;
   const canvas = document.getElementById("hexface");
   const ctx = canvas.getContext("2d");
   const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -88,6 +91,7 @@ function mosaic(image) {
 
   const cells = [];
   const radius = 5, dx = Math.sqrt(3) * radius, dy = 1.5 * radius;
+  const maxDelay = 600, duration = 900;
   for (let row = 0; row * dy < height + radius; row++) {
     for (let col = 0; col * dx < width + dx; col++) {
       const x = col * dx + (row % 2) * dx / 2, y = row * dy;
@@ -97,18 +101,21 @@ function mosaic(image) {
       cells.push({
         x, y, color: `rgb(${pixels[i]},${pixels[i + 1]},${pixels[i + 2]})`,
         dx: Math.cos(angle) * distance, dy: Math.sin(angle) * distance,
-        rotation: (Math.random() - .5) * 6, delay: Math.random() * 600,
+        rotation: (Math.random() - .5) * 6, delay: Math.random() * maxDelay,
       });
     }
   }
   const photo = image.closest(".photo");
   photo.classList.add("mosaic");
   const start = performance.now();
-  /** @param {number} now */
-  function frame(now) {
+  let raf = requestAnimationFrame(frame);
+  motion.addEventListener("change", finish);
+
+  /** @param {number} elapsed Milliseconds since the animation started. */
+  function draw(elapsed) {
     ctx.clearRect(0, 0, width, height);
     for (const cell of cells) {
-      const time = Math.min(1, Math.max(0, (now - start - cell.delay) / 900));
+      const time = Math.min(1, Math.max(0, (elapsed - cell.delay) / duration));
       const remaining = (1 - time) ** 3;
       ctx.globalAlpha = 1 - remaining;
       ctx.fillStyle = cell.color;
@@ -116,8 +123,20 @@ function mosaic(image) {
           (radius - .6) * (1 - remaining), cell.rotation * remaining);
       ctx.fill();
     }
-    if (now - start < 1500) requestAnimationFrame(frame);
-    else photo.classList.add("ready");
   }
-  requestAnimationFrame(frame);
+
+  function finish() {
+    cancelAnimationFrame(raf);
+    motion.removeEventListener("change", finish);
+    draw(maxDelay + duration);
+    photo.classList.add("ready");
+  }
+
+  /** @param {number} now */
+  function frame(now) {
+    const elapsed = now - start;
+    if (elapsed >= maxDelay + duration) return finish();
+    draw(elapsed);
+    raf = requestAnimationFrame(frame);
+  }
 }
