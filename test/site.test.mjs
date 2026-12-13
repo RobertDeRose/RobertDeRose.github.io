@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { PDFDocument, PDFName } from "pdf-lib";
 import { chromium } from "playwright-core";
 import { render } from "jsonresume-theme-hexways";
+import { printWidth } from "../resume-theme/print.js";
 
 const local = { email: "file@example.test", phone: "+1 202 555 0110" };
 const overrides = { RESUME_EMAIL: "override@example.test", RESUME_PHONE: "+1 202 555 0112" };
@@ -127,6 +128,35 @@ test("oversized contact values fail before a clipped PDF is written", (t) => {
   assert.equal(existsSync(pdf), false);
   assert.throws(() => build(false, { RESUME_PHONE: "1".repeat(150) }), /phone.*printable width/i);
   assert.equal(existsSync(join(dist, "resume.pdf")), false);
+});
+
+test("revealed email fits a narrow screen", async (t) => {
+  const { build, dist } = fixture(t);
+  const email = "a".repeat(48) + "@example.test";
+  build(false, { RESUME_EMAIL: email });
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".reveal").click();
+  assert.equal(await page.locator('a[href^="mailto:"]').textContent(), email);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
+
+test("long profile URLs wrap inside the print area without displacing contact links", async (t) => {
+  const { build, cwd, dist, pdf } = fixture(t);
+  const path = join(cwd, "resume.json");
+  const resume = JSON.parse(readFileSync(path));
+  resume.basics.profiles[0].url = "https://www.linkedin.com/in/" + "x".repeat(160);
+  writeFileSync(path, JSON.stringify(resume));
+  build(true, overrides);
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: Math.ceil(printWidth), height: 2000 });
+  await page.emulateMedia({ media: "print" });
+  await page.goto("http://site.test/resume.html");
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.locator(".contact").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), Math.ceil(printWidth));
+  assert.deepEqual(await links(pdf), ["mailto:override@example.test", "tel:+12025550112"]);
 });
 
 test("a missing print font fails the build instead of changing typography", (t) => {

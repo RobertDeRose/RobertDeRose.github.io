@@ -27,6 +27,7 @@ h1 { font: clamp(52px, 8vw, 104px)/.88 var(--display); text-transform: uppercase
 .pc { display: none; }
 button.btn { border: 0; cursor: pointer; }
 .contact { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 14px var(--mono); color: var(--soft); }
+.contact a { overflow-wrap: anywhere; }
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .btn { display: inline-block; text-align: center; background: var(--accent); color: #070a10; text-decoration: none; padding: 10px 20px; font: 500 14px var(--mono); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transition: transform .2s; }
 .btn:hover { color: #070a10; transform: translateY(-2px); }
@@ -98,6 +99,10 @@ aside .tags { margin-top: 8px; }
   canvas, .actions, .reveal, .photo, .web-only { display: none; }
   .print-only { display: block; }
   .contact .print-only, .pc { display: inline; }
+  /* Leave space for a second profile beside a long URL. Keep icons with their text. */
+  .contact { align-items: flex-start; }
+  .contact a { max-width: 75%; word-break: break-all; }
+  .pc { white-space: nowrap; }
   /* The PDF build lays contact details out but leaves them blank; the download button writes them in. */
   .pdf-build .pc > span { visibility: hidden; }
   .page { padding: 0; max-width: none; }
@@ -123,8 +128,6 @@ aside .tags { margin-top: 8px; }
   /* Older, shorter jobs drop the location line on paper. */
   .job:nth-last-child(-n+2) .where { display: none; }
   .picks h3 a { color: var(--fg); }
-  /* Each contact item keeps its icon and text together. */
-  .contact > * { white-space: nowrap; }
   .contact > *::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 7px; vertical-align: -2px; background: center / contain no-repeat; }
   /* Page breaks: keep titles with what follows, and never split a bullet or skill group. */
   .job h3, .job .when, .job .where, .job > p, .era, h2 { break-after: avoid; }

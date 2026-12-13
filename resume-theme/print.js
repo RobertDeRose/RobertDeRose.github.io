@@ -18,5 +18,7 @@ export const printRules = `
 @media print {
   body { container-type: inline-size; }
   .page { zoom: ${scale}; }
+  /* Match the fractional paper width even in the rounded measurement viewport. */
+  .contact { max-width: ${printWidth / scale}px; }
   ${steps.join("\n")}
 }`;

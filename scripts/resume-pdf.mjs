@@ -25,7 +25,20 @@ async function measureContacts(area) {
       throw new Error(`Failed to load print font: ${family}`);
     }
   }
-  return [...document.querySelectorAll(".pc[data-c]")].map((el) => {
+  const marks = [];
+  for (const el of document.querySelectorAll(".contact > *")) {
+    if (!el.getClientRects().length) continue;
+    // A single overflowing link can shrink the entire printout after measurement.
+    const bounds = el.getBoundingClientRect();
+    const field = el.dataset.c || "profile link";
+    if (bounds.left < 0 || bounds.right > area.width || el.scrollWidth > el.clientWidth) {
+      throw new Error(`The ${field} exceeds the printable width. Use a shorter value.`);
+    }
+    if (bounds.top < 0 || bounds.bottom > area.height) {
+      throw new Error(`The ${field} must fit on the first page.`);
+    }
+    if (!el.dataset.c) continue;
+
     // An empty inline block's bottom edge sits on the surrounding text baseline.
     const start = document.createElement("i");
     start.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
@@ -34,24 +47,17 @@ async function measureContacts(area) {
     el.append(end);
     const box = start.getBoundingClientRect();
     const right = end.getBoundingClientRect().left;
-    // Chrome can shrink the entire printout to fit an overflowing contact.
-    const bounds = el.getBoundingClientRect();
-    if (bounds.left < 0 || Math.max(bounds.right, right) > area.width) {
-      throw new Error(`The ${el.dataset.c} exceeds the printable width. Use a shorter value.`);
-    }
-    if (bounds.top < 0 || bounds.bottom > area.height) {
-      throw new Error(`The ${el.dataset.c} must fit on the first page.`);
-    }
     const style = getComputedStyle(el);
-    return {
+    marks.push({
       key: el.dataset.c,
       x: box.left,
       y: box.top,
       width: right - box.left,
       size: parseFloat(style.fontSize) * el.currentCSSZoom,
       color: style.color.match(/[\d.]+/g).slice(0, 3).map((c) => Number(c) / 255),
-    };
-  });
+    });
+  }
+  return marks;
 }
 
 /**
