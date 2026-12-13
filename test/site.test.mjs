@@ -273,6 +273,34 @@ test("project colors and literal text survive the build", async (t) => {
   });
 });
 
+test("the introduction stands alone if project navigation fails to load", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.route("**/landing.mjs", (route) => route.abort());
+  await page.goto("http://site.test/index.html");
+  assert.ok(await page.locator(".intro a[href='resume.html']").isVisible());
+  assert.ok(await page.locator(".hint").isHidden());
+  assert.ok(await page.locator(".rail").isHidden());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+});
+
+test("tabbing during smooth scrolling keeps the new focus choice", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const rail = page.locator(".rail button");
+  await rail.nth(2).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => scrollY > 0);
+  await page.keyboard.press("Tab");
+  assert.ok(await rail.nth(3).evaluate((button) => button.matches(":focus")));
+  await page.waitForFunction(() => scrollY === document.querySelectorAll(".snap")[2].offsetTop);
+  assert.equal(await rail.nth(2).getAttribute("aria-current"), "true");
+  assert.ok(await rail.nth(3).evaluate((button) => button.matches(":focus")));
+});
+
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

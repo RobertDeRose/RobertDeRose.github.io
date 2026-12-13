@@ -2,7 +2,9 @@
 
 My project portfolio and résumé. The build produces a static site in `dist/`.
 The browser uses JavaScript to assemble project panels, navigate the landing page,
-reveal the email address and download a personalized PDF.
+reveal the email address and download a personalized PDF. If project navigation
+fails to load, the introduction and résumé link remain available without the
+long scrolling layout.
 
 ## Build and preview
 

@@ -147,9 +147,16 @@ function update() {
   }
 }
 
+function cancelFocusTransfer() {
+  focusTarget = null;
+}
+
 animateName(colors);
 addEventListener("scroll", update, { passive: true });
-addEventListener("scrollend", () => { focusTarget = null; });
+// A new focus choice takes priority over the destination of a smooth scroll.
+addEventListener("focusin", cancelFocusTransfer);
+addEventListener("scrollend", cancelFocusTransfer);
 addEventListener("resize", update);
 motion.addEventListener("change", update);
+document.documentElement.classList.add("projects-ready");
 update();
