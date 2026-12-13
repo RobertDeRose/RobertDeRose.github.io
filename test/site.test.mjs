@@ -250,19 +250,23 @@ test("reduced motion finishes the portrait and pauses the résumé background", 
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
-  await page.goto("http://site.test/resume.html", { waitUntil: "domcontentloaded" });
-  const moving = (selector) => page.locator(selector).evaluate(async (canvas) => {
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    await frame();
-    const before = canvas.toDataURL();
-    for (let i = 0; i < 4; i++) await frame();
-    return canvas.toDataURL() !== before;
-  });
+  // Pause before navigation so slow image decoding cannot consume the animation.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".photo.mosaic").waitFor({ state: "attached" });
+  const moving = async (selector) => {
+    const snapshot = () => page.locator(selector).evaluate((canvas) => canvas.toDataURL());
+    const before = await snapshot();
+    await page.clock.runFor(80);
+    return (await snapshot()) !== before;
+  };
 
-  await page.waitForSelector(".photo.mosaic:not(.ready)");
+  await page.clock.runFor(200);
   assert.ok(await moving("#hexface"));
   assert.ok(await moving("#lattice"));
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".photo.ready").waitFor({ state: "attached" });
   assert.equal(await moving("#hexface"), false);
   assert.equal(await page.locator("#avatar").evaluate((img) => getComputedStyle(img).opacity), "1");
   assert.equal(await moving("#lattice"), false);
