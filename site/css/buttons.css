@@ -1,0 +1,27 @@
+.btn {
+  position: relative;
+  isolation: isolate;
+  padding: 10px 20px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  font: 500 14px var(--mono);
+  transition: transform .2s;
+}
+/* Clip only the background so the focus outline can extend past the edges. */
+.btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pc, var(--accent));
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+.btn, .btn:hover { color: #070a10; }
+.btn.secondary { color: var(--fg); }
+.btn.secondary::before { background: #ffffff14; }
+.btn:hover { transform: translateY(-2px); }
+.btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }

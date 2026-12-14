@@ -1,86 +1,114 @@
-// Prints dist/resume.html to dist/resume.pdf with Chrome, so every visitor gets
-// the same one-page PDF whatever browser they use. Contact details are laid out
-// but hidden, and their positions go to dist/resume-pdf.json; the download button
-// writes them in on click (site/js/stamp-contact.mjs), so the public PDF never
-// contains them. Locally it also writes the finished PDF to private/.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFString, rgb, setCharacterSpacing } from "pdf-lib";
 import { chromium } from "playwright-core";
+import { paper, pointPerPixel, printHeight, printWidth } from "../resume-theme/print.js";
 import { stampContact } from "../site/js/stamp-contact.mjs";
 
-// Letter with the @page margins from resume-theme (9mm top/bottom, 12mm sides).
-const MM = 72 / 25.4, PX = 0.75;
-const PAGE = { width: 612, height: 792, top: 9 * MM, left: 12 * MM };
-// Tall enough that no scrollbar narrows the layout; the measured page must match the printed one.
-// Rounded up: at 725px Chrome already applies the theme's first print-zoom step, which the 725.29px PDF does not.
-const VIEWPORT = { width: Math.ceil((PAGE.width - 2 * PAGE.left) / PX), height: 2000 };
-// ASCII subsets of the site fonts for stamping; the slot's own font family decides which (site-relative paths).
-const FONTS = { mono: "fonts/RedHatMono-Regular-ascii.ttf", sans: "fonts/RedHatDisplay-Regular-ascii.ttf" };
+/** @import {Contact, ContactLayout} from "../site/js/stamp-contact.mjs" */
 
-const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
-const page = await browser.newPage({ viewport: VIEWPORT });
-await page.emulateMedia({ media: "print" });
-await page.goto(pathToFileURL(resolve("dist/resume.html")).href, { waitUntil: "networkidle" });
-
-// Hide the contact text but keep its space, then mark each value's baseline.
-const marks = await page.evaluate(() => {
+/**
+ * Measures the hidden contact text in Chrome before printing.
+ * @param {{width: number, height: number}} area Printable Letter area in CSS pixels.
+ * @return {!Promise<!Array<!Object>>} Baselines in CSS pixels from the top left.
+ * @throws {Error} If a font is missing or a contact falls outside the printable area.
+ */
+async function measureContacts(area) {
   document.documentElement.classList.add("pdf-build");
-  const zoom = getComputedStyle(document.querySelector(".page > *")).zoom;
-  if (zoom !== "1") throw new Error(`print zoom ${zoom} is active; the measured layout would not match the PDF`);
-  return [...document.querySelectorAll(".pc[data-c]")].map((el) => {
-    const mark = () => {
-      const i = document.createElement("i");
-      i.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
-      return i;
-    };
-    const start = mark(), end = mark();
+  await document.fonts.ready;
+  // A successful navigation can still leave the heading in a fallback font.
+  for (const family of ["Anton", "Red Hat Display", "Red Hat Mono"]) {
+    const faces = [...document.fonts].filter((font) => font.family.replaceAll('"', "") === family);
+    if (!faces.some((font) => font.status === "loaded") || faces.some((font) => font.status === "error")) {
+      throw new Error(`Failed to load print font: ${family}`);
+    }
+  }
+  const marks = [];
+  for (const el of document.querySelectorAll(".contact > *")) {
+    if (!el.getClientRects().length) continue;
+    // A single overflowing link can shrink the entire printout after measurement.
+    const bounds = el.getBoundingClientRect();
+    const field = el.dataset.c || "profile link";
+    if (bounds.left < 0 || bounds.right > area.width || el.scrollWidth > el.clientWidth) {
+      throw new Error(`The ${field} exceeds the printable width. Use a shorter value.`);
+    }
+    if (bounds.top < 0 || bounds.bottom > area.height) {
+      throw new Error(`The ${field} must fit on the first page.`);
+    }
+    if (!el.dataset.c) continue;
+
+    // An empty inline block's bottom edge sits on the surrounding text baseline.
+    const start = document.createElement("i");
+    start.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+    const end = start.cloneNode();
     el.prepend(start);
     el.append(end);
-    const box = start.getBoundingClientRect(), style = getComputedStyle(el);
-    const [r, g, b] = style.color.match(/[\d.]+/g).map(Number);
-    // Print scales the page with CSS zoom; currentCSSZoom turns the font's CSS size into its printed size.
-    return { key: el.dataset.c, mono: /mono/i.test(style.fontFamily), x: box.left, y: box.top, width: end.getBoundingClientRect().left - box.left, size: parseFloat(style.fontSize) * (el.currentCSSZoom || 1), color: [r / 255, g / 255, b / 255] };
-  });
-});
-const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });
-await browser.close();
+    const box = start.getBoundingClientRect();
+    const right = end.getBoundingClientRect().left;
+    const style = getComputedStyle(el);
+    marks.push({
+      key: el.dataset.c,
+      x: box.left,
+      y: box.top,
+      width: right - box.left,
+      size: parseFloat(style.fontSize) * el.currentCSSZoom,
+      color: style.color.match(/[\d.]+/g).slice(0, 3).map((c) => Number(c) / 255),
+    });
+  }
+  return marks;
+}
 
-// Fail the build rather than publish a resume longer than two pages.
-const doc = await PDFDocument.load(printed);
-if (doc.getPageCount() > 2) throw new Error(`dist/resume.pdf has ${doc.getPageCount()} pages; trim the print content to fit two`);
+/**
+ * Prints the public PDF and reserves its first-page contact slots.
+ * @param {{name: string, label: string, url: string}} basics PDF metadata.
+ * @return {!Promise<{pdf: !Uint8Array, layout: !ContactLayout}>}
+ */
+export async function printResume(basics) {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  try {
+    // Round up to the full Letter content width and keep scrollbars out of the measurement.
+    const page = await browser.newPage({ viewport: { width: Math.ceil(printWidth), height: 2000 } });
+    await page.emulateMedia({ media: "print" });
+    await page.goto(pathToFileURL(resolve("dist/resume.html")).href);
+    const marks = await page.evaluate(measureContacts, { width: printWidth, height: printHeight });
+    const printed = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    const doc = await PDFDocument.load(printed);
+    if (doc.getPageCount() > 2) {
+      throw new Error(`Resume has ${doc.getPageCount()} pages. Trim the print content to fit two.`);
+    }
+    doc.setTitle(`${basics.name} · Resume`, { showInWindowTitleBar: true });
+    doc.setAuthor(basics.name);
+    if (basics.label) doc.setSubject(basics.label);
+    doc.setCreator(basics.url || basics.name);
+    doc.setProducer("Chrome and pdf-lib");
 
-// Document properties a viewer or applicant tracking system shows, in place of headless Chrome's.
-const basics = JSON.parse(readFileSync("resume.json", "utf8")).basics || {};
-doc.setTitle(`${basics.name} · Resume`, { showInWindowTitleBar: true });
-doc.setAuthor(basics.name);
-if (basics.label) doc.setSubject(basics.label);
-doc.setCreator(basics.url || basics.name);
-doc.setProducer("Chrome and pdf-lib");
-const pdf = await doc.save({ updateFieldAppearances: false });
+    const layout = {
+      font: "fonts/RedHatMono-Regular-ascii.ttf",
+      slots: marks.map((m) => ({
+        key: m.key,
+        x: paper.left + m.x * pointPerPixel,
+        y: paper.height - paper.top - m.y * pointPerPixel,
+        width: m.width * pointPerPixel,
+        size: m.size * pointPerPixel,
+        color: m.color,
+      })),
+    };
+    return { pdf: await doc.save(), layout };
+  } finally {
+    await browser.close();
+  }
+}
 
-const layout = {
-  font: marks.some((m) => m.mono) ? FONTS.mono : FONTS.sans,
-  slots: marks.map((m) => ({
-    key: m.key,
-    x: +(PAGE.left + m.x * PX).toFixed(2),
-    y: +(PAGE.height - PAGE.top - m.y * PX).toFixed(2),
-    width: +(m.width * PX).toFixed(2),
-    size: +(m.size * PX).toFixed(2),
-    color: m.color.map((c) => +c.toFixed(3)),
-  })),
-};
-writeFileSync("dist/resume.pdf", pdf);
-writeFileSync("dist/resume-pdf.json", JSON.stringify(layout));
-console.log(`dist/resume.pdf: ${layout.slots.length} contact slot(s) reserved`);
-
-// Local only: the finished PDF with contact details, from the same stamping code.
-if (!process.env.CI && existsSync("private/contact.json")) {
-  const contact = JSON.parse(readFileSync("private/contact.json", "utf8")).basics || {};
-  const done = await stampContact({ PDFDocument, PDFString, rgb, setCharacterSpacing, fontkit }, pdf, readFileSync(`site/${layout.font}`), layout, contact);
-  mkdirSync("private", { recursive: true });
-  writeFileSync("private/Robert-DeRose-Resume.pdf", done);
-  console.log("private/Robert-DeRose-Resume.pdf: contact details added");
+/**
+ * Uses the same font and stamping code as the browser download.
+ * @param {!Uint8Array} pdf
+ * @param {!ContactLayout} layout
+ * @param {!Contact} contact
+ * @return {!Promise<!Uint8Array>}
+ */
+export function stampLocal(pdf, layout, contact) {
+  const lib = { PDFDocument, PDFString, rgb, setCharacterSpacing, fontkit };
+  return stampContact(lib, pdf, readFileSync(`dist/${layout.font}`), layout, contact);
 }

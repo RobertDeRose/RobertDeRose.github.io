@@ -1,0 +1,85 @@
+[
+  {
+    "project": "AtomixOS",
+    "from": [
+      0,
+      -1
+    ],
+    "image": "img/atomixos.png",
+    "group": "Device infrastructure",
+    "description": "NixOS for single-board computers. Atomic A/B updates over the air, automatic rollback when a boot fails, and apps shipped as containers.",
+    "tags": [
+      "nixos",
+      "rauc",
+      "u-boot",
+      "podman"
+    ],
+    "code": "https://github.com/RobertDeRose/atomixos"
+  },
+  {
+    "project": "Nixstasis",
+    "from": [
+      0,
+      1
+    ],
+    "image": "img/nixstasis.png",
+    "group": "Device infrastructure",
+    "description": "Every device in your fleet, one click away. See what each device reports, get alerted when something breaks, and open a shell on any of them, even behind NAT, without opening a port on the device. A server you run and a small agent on each Linux device.",
+    "tags": [
+      "self-hosted",
+      "fleet monitoring",
+      "remote shell",
+      "alerts"
+    ],
+    "code": "https://github.com/RobertDeRose/nixstasis"
+  },
+  {
+    "project": "container-krun-runtime",
+    "title": "krun runtime",
+    "from": [
+      0.7,
+      -0.7
+    ],
+    "image": "img/krun.svg",
+    "group": "Mac developer tools",
+    "description": "An alternative VM runtime plugin for Apple's container, using libkrun and Hypervisor.framework. Memory freed inside the guest returns to macOS while the VM keeps running.",
+    "tags": [
+      "libkrun",
+      "hypervisor.framework",
+      "apple container"
+    ],
+    "code": "https://github.com/RobertDeRose/container-krun-runtime"
+  },
+  {
+    "project": "container-compose-plugin",
+    "title": "Compose",
+    "from": [
+      0.7,
+      0.7
+    ],
+    "image": "img/compose.png",
+    "group": "Mac developer tools",
+    "description": "Run unmodified Docker Compose in one persistent Linux machine through Apple's container CLI. Ports are mirrored to localhost, and host tools can connect through a Docker socket.",
+    "tags": [
+      "swift",
+      "docker compose",
+      "apple container"
+    ],
+    "code": "https://github.com/RobertDeRose/container-compose-plugin"
+  },
+  {
+    "project": "HexBox",
+    "from": [
+      1,
+      0
+    ],
+    "image": "img/hexbox.png",
+    "group": "Mac developer tools",
+    "description": "A nix-darwin module that gives Nix on your Mac an aarch64-linux builder in Apple's container. It boots on demand, shuts down after five idle minutes, and keeps its /nix store.",
+    "tags": [
+      "nix-darwin",
+      "aarch64-linux"
+    ],
+    "code": "https://github.com/RobertDeRose/nix-hex-box"
+  }
+]

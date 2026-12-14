@@ -1,0 +1,496 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { PDFDocument, PDFName } from "pdf-lib";
+import { chromium } from "playwright-core";
+import { render } from "jsonresume-theme-hexways";
+import { printWidth } from "../resume-theme/print.js";
+
+const local = { email: "file@example.test", phone: "+1 202 555 0110" };
+const overrides = { RESUME_EMAIL: "override@example.test", RESUME_PHONE: "+1 202 555 0112" };
+
+/**
+ * Builds in a clean directory, even when the checkout has a real private résumé.
+ * @param {!Object} t Node test context.
+ * @return {!Object} Paths and a build helper with isolated contact inputs.
+ */
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), "resume-test-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const path of ["site", "scripts", "resume-theme", "resume.json", "projects.json"]) {
+    cpSync(path, join(cwd, path), { recursive: true });
+  }
+  symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
+  mkdirSync(join(cwd, "private"));
+  const contact = join(cwd, "private/contact.json");
+  const pdf = join(cwd, "private/Robert-DeRose-Resume.pdf");
+  const dist = join(cwd, "dist");
+  const build = (privatePdf, env = {}) => {
+    execFileSync(process.execPath, ["scripts/build.mjs", ...(privatePdf ? ["--private"] : [])], {
+      cwd,
+      stdio: "pipe",
+      env: { ...process.env, RESUME_EMAIL: "", RESUME_PHONE: "", CI: "", ...env },
+    });
+  };
+  return { cwd, dist, contact, pdf, build };
+}
+
+/**
+ * @param {string} path
+ * @return {!Promise<!Array<string>>} Contact links in the actual PDF.
+ */
+async function links(path) {
+  const doc = await PDFDocument.load(readFileSync(path));
+  assert.ok(doc.getPageCount() <= 2);
+  const annotations = doc.getPage(0).node.Annots().asArray();
+  return annotations.map((ref) => {
+    const action = doc.context.lookup(ref).lookup(PDFName.of("A"));
+    return action?.lookup(PDFName.of("URI"))?.decodeText();
+  }).filter((uri) => /^(mailto|tel):/.test(uri));
+}
+
+/**
+ * Serves only built files through Playwright. External requests fail the test.
+ * @param {!Object} t Node test context.
+ * @param {string} dist
+ * @return {!Promise<!Object>} Chrome page.
+ */
+async function openSite(t, dist) {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "http://site.test") {
+      errors.push(url.href);
+      return route.abort();
+    }
+    return route.fulfill({ path: join(dist, url.pathname) });
+  });
+  t.after(() => assert.deepEqual(errors, []));
+  return page;
+}
+
+test("each highlight renders once in the right group, including edits", () => {
+  const resume = JSON.parse(readFileSync("resume.json", "utf8"));
+  const job = resume.work[0];
+  job.highlights = job.highlights.map((_, index) => `Edited bullet ${index}`);
+  const article = render(resume).match(/<article class="job">([\s\S]*?)<\/article>/)[1];
+  const groups = article.split('<h4 class="era">').slice(1);
+  assert.equal(groups.length, job.highlightGroups.length);
+  for (const [i, group] of job.highlightGroups.entries()) {
+    assert.ok(groups[i].startsWith(group.title));
+    const items = [...groups[i].matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]);
+    assert.deepEqual(items, job.highlights.slice(group.start, job.highlightGroups[i + 1]?.start));
+  }
+  job.highlightGroups[0].start = 1;
+  assert.throws(() => render(resume), /Invalid highlight group/);
+});
+
+test("private builds refresh changed inputs and reject missing contacts even with an old file", async (t) => {
+  const { build, contact, dist, pdf } = fixture(t);
+  writeFileSync(contact, JSON.stringify({ basics: local }));
+  build(true);
+  assert.deepEqual(await links(pdf), ["mailto:file@example.test", "tel:+12025550110"]);
+  writeFileSync(contact, JSON.stringify({ basics: { ...local, email: "edit@example.test" } }));
+  build(true);
+  assert.deepEqual(await links(pdf), ["mailto:edit@example.test", "tel:+12025550110"]);
+  build(true, { RESUME_PHONE: overrides.RESUME_PHONE });
+  assert.deepEqual(await links(pdf), ["mailto:edit@example.test", "tel:+12025550112"]);
+  rmSync(contact);
+  assert.throws(() => build(true), /requires both email and phone/);
+  assert.throws(() => build(true, { RESUME_EMAIL: local.email }), /requires both email and phone/);
+  rmSync(pdf);
+  build(true, overrides);
+  assert.deepEqual(await links(pdf), ["mailto:override@example.test", "tel:+12025550112"]);
+  assert.deepEqual(await links(join(dist, "resume.pdf")), []);
+});
+
+test("CI ignores local contacts and never writes a private PDF", (t) => {
+  const { build, contact, dist, pdf } = fixture(t);
+  writeFileSync(contact, JSON.stringify({ basics: local }));
+  build(false, { CI: "true" });
+  assert.equal(existsSync(pdf), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(dist, "resume-pdf.json"), "utf8")).slots, []);
+  assert.throws(() => build(true, { CI: "true", ...overrides }), /outside CI/);
+});
+
+test("oversized contact values fail before a clipped PDF is written", (t) => {
+  const { build, dist, pdf } = fixture(t);
+  const email = "a".repeat(60) + "@" + "b".repeat(60) + "." + "c".repeat(60) + ".test";
+  assert.throws(() => build(true, { ...overrides, RESUME_EMAIL: email }), /email.*printable width/i);
+  assert.equal(existsSync(pdf), false);
+  assert.throws(() => build(false, { RESUME_PHONE: "1".repeat(150) }), /phone.*printable width/i);
+  assert.equal(existsSync(join(dist, "resume.pdf")), false);
+});
+
+test("revealed email fits a narrow screen", async (t) => {
+  const { build, dist } = fixture(t);
+  const email = "a".repeat(48) + "@example.test";
+  build(false, { RESUME_EMAIL: email });
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".reveal").click();
+  assert.equal(await page.locator('a[href^="mailto:"]').textContent(), email);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
+
+test("long profile URLs wrap inside the print area without displacing contact links", async (t) => {
+  const { build, cwd, dist, pdf } = fixture(t);
+  const path = join(cwd, "resume.json");
+  const resume = JSON.parse(readFileSync(path));
+  resume.basics.profiles[0].url = "https://www.linkedin.com/in/" + "x".repeat(160);
+  writeFileSync(path, JSON.stringify(resume));
+  build(true, overrides);
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: Math.ceil(printWidth), height: 2000 });
+  await page.emulateMedia({ media: "print" });
+  await page.goto("http://site.test/resume.html");
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.locator(".contact").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), Math.ceil(printWidth));
+  assert.deepEqual(await links(pdf), ["mailto:override@example.test", "tel:+12025550112"]);
+});
+
+test("a missing print font fails the build instead of changing typography", (t) => {
+  const { build, cwd } = fixture(t);
+  rmSync(join(cwd, "site/fonts/Anton-Regular.woff2"));
+  assert.throws(() => build(false), /Failed to load print font: Anton/);
+});
+
+test("print, reveal, browser download and private PDF agree on overrides", async (t) => {
+  const { build, contact, cwd, dist, pdf } = fixture(t);
+  writeFileSync(contact, JSON.stringify({ basics: local }));
+  build(true, overrides);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".photo").hover();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".real")).opacity === "1");
+  assert.equal(await page.locator("#hexface").getAttribute("title"), null);
+  await page.locator(".reveal").click();
+  assert.equal(await page.locator('a[href^="mailto:"]').textContent(), overrides.RESUME_EMAIL);
+  const pending = page.waitForEvent("download");
+  await page.locator("#pdf").click();
+  const downloaded = join(cwd, "download.pdf");
+  await (await pending).saveAs(downloaded);
+  assert.deepEqual(await links(downloaded), ["mailto:override@example.test", "tel:+12025550112"]);
+  assert.deepEqual(readFileSync(downloaded), readFileSync(pdf));
+  assert.deepEqual(await links(join(dist, "resume.pdf")), []);
+
+  await page.route("**/resume-pdf.json", (route) => route.fulfill({ status: 404 }));
+  await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+  await page.locator("#pdf").click();
+  await page.waitForFunction(() => window.printed);
+  assert.ok(await page.locator("#pdf").isEnabled());
+
+  const screen = await page.locator(".job li").allTextContents();
+  await page.emulateMedia({ media: "print" });
+  assert.deepEqual(await page.locator(".job li:visible").allTextContents(), screen);
+  assert.equal(await page.locator('a[href^="mailto:"]:visible').count(), 0);
+  assert.equal(await page.locator(".pc:visible").count(), 2);
+  assert.equal(await page.locator(".skill-list").evaluate((el) =>
+    getComputedStyle(el).gridTemplateColumns.split(" ").length), 3);
+  const zoom = () => page.locator(".page").evaluate((el) => Number(getComputedStyle(el).zoom));
+  await page.setViewportSize({ width: 725, height: 1000 });
+  const letter = await zoom();
+  await page.setViewportSize({ width: 677, height: 1000 });
+  assert.ok(await zoom() < letter);
+});
+
+test("enabling reduced motion restores the name mid-animation", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1");
+  await name.hover();
+  // Wait until the letters have flown beyond the initial shake.
+  await page.waitForFunction(() => [...document.querySelectorAll("h1 .ch")].some((letter) =>
+    Math.abs(new DOMMatrix(getComputedStyle(letter).transform).m42) > 12));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
+  assert.ok(await name.locator(".ch").evaluateAll((letters) => letters.every((letter) => {
+    const style = getComputedStyle(letter);
+    return style.transform === "none" && style.opacity === "1";
+  })));
+
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await name.hover();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
+});
+
+test("reduced motion skips the portrait animation while the image is loading", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  const image = Promise.withResolvers();
+  await page.route("**/img/avatar.webp", async (route) => {
+    await image.promise;
+    await route.fallback();
+  });
+  await page.goto("http://site.test/resume.html", { waitUntil: "domcontentloaded" });
+  const avatar = page.locator("#avatar");
+  assert.equal(await avatar.evaluate((img) => img.complete), false);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  image.resolve();
+  await avatar.evaluate((img) => img.decode());
+  assert.equal(await page.locator(".photo.mosaic").count(), 0);
+  assert.equal(await avatar.evaluate((img) => getComputedStyle(img).opacity), "1");
+});
+
+test("reduced motion finishes the portrait and pauses the résumé background", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  // Pause before navigation so slow image decoding cannot consume the animation.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".photo.mosaic").waitFor({ state: "attached" });
+  const moving = async (selector) => {
+    const snapshot = () => page.locator(selector).evaluate((canvas) => canvas.toDataURL());
+    const before = await snapshot();
+    await page.clock.runFor(80);
+    return (await snapshot()) !== before;
+  };
+
+  await page.clock.runFor(200);
+  assert.ok(await moving("#hexface"));
+  assert.ok(await moving("#lattice"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".photo.ready").waitFor({ state: "attached" });
+  assert.equal(await moving("#hexface"), false);
+  assert.equal(await page.locator("#avatar").evaluate((img) => getComputedStyle(img).opacity), "1");
+  assert.equal(await moving("#lattice"), false);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.ok(await moving("#lattice"));
+  assert.equal(await moving("#hexface"), false);
+});
+
+test("project colors and literal text survive the build", async (t) => {
+  const { build, cwd, dist } = fixture(t);
+  const projects = JSON.parse(readFileSync(join(cwd, "projects.json"), "utf8"));
+  const resume = JSON.parse(readFileSync(join(cwd, "resume.json"), "utf8"));
+  const first = projects[0];
+  first.title = "C <Tools>";
+  first.group = "Tools &amp; libraries";
+  first.description = "Include <stdio.h> in your program.";
+  first.tags = ["<vector>", "a & b"];
+  resume.projects.find((p) => p.name === first.project).color = "#aBc";
+  writeFileSync(join(cwd, "projects.json"), JSON.stringify(projects));
+  writeFileSync(join(cwd, "resume.json"), JSON.stringify(resume));
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+
+  await t.test("names, descriptions and tags render as plain text", async () => {
+    const panel = page.locator(".panel").nth(1);
+    assert.equal(await panel.locator("p").textContent(), first.description);
+    assert.deepEqual(await panel.locator(".tags span").allTextContents(), first.tags);
+    assert.ok((await panel.locator(".num").textContent()).endsWith(first.group));
+    for (const selector of ["h2", ".ghost", "button.hex b", ".rail button:nth-child(2)"]) {
+      assert.equal(await page.locator(selector).first().textContent(), first.title);
+    }
+  });
+
+  await t.test("the lattice matches three- and six-digit project colors", async () => {
+    for (const i of [1, 2]) {
+      await page.locator(".snap").nth(i).evaluate((snap) => snap.scrollIntoView());
+      await page.waitForSelector(`.panel:nth-child(${i + 1}):not([inert])`);
+      const colors = await page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const label = document.querySelector(".panel:not([inert]) .num");
+        const stroke = document.querySelector("#c").getContext("2d").strokeStyle;
+        return [getComputedStyle(label).color, stroke].map((value) => value.match(/\d+/g).slice(0, 3));
+      });
+      assert.deepEqual(colors[0], colors[1]);
+    }
+  });
+});
+
+test("a sixth project starts a new row on narrow screens", async (t) => {
+  const { build, cwd, dist } = fixture(t);
+  const path = join(cwd, "projects.json");
+  const [project] = JSON.parse(readFileSync(path));
+  const projects = Array.from({ length: 6 }, (_, i) => ({ ...project, title: `Project ${i + 1}` }));
+  writeFileSync(path, JSON.stringify(projects));
+  build(false);
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("http://site.test/index.html");
+  const tiles = page.locator("button.hex");
+  assert.equal(await tiles.count(), 6);
+  assert.ok(await tiles.evaluateAll((buttons) => buttons.every((button) => {
+    const box = button.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth;
+  })));
+  await tiles.last().click();
+  assert.equal(await page.locator("h2:focus").textContent(), "Project 6");
+});
+
+test("project navigation and the résumé work without a canvas context", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await page.goto("http://site.test/index.html");
+  assert.ok(await page.locator("button.hex").count());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("button.hex").first().click();
+  assert.equal(await page.locator("h2:focus").textContent(), "AtomixOS");
+  assert.ok(await page.locator(".cta a").first().isVisible());
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("http://site.test/resume.html");
+  await page.locator("#avatar").evaluate((image) => image.decode());
+  assert.ok(await page.locator("#pdf").isEnabled());
+});
+
+for (const empty of [false, true]) {
+  const reason = empty ? "the project list is empty" : "navigation fails to load";
+  test(`the introduction stands alone if ${reason}`, async (t) => {
+    const { build, cwd, dist } = fixture(t);
+    if (empty) writeFileSync(join(cwd, "projects.json"), "[]");
+    build(false);
+    const page = await openSite(t, dist);
+    if (!empty) await page.route("**/landing.mjs", (route) => route.abort());
+    await page.goto("http://site.test/index.html");
+    assert.ok(await page.locator(".intro a[href='resume.html']").isVisible());
+    assert.ok(await page.locator(".hint").isHidden());
+    assert.ok(await page.locator(".rail").isHidden());
+    assert.equal(await page.locator(".snap").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  });
+}
+
+test("tabbing during smooth scrolling keeps the new focus choice", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const rail = page.locator(".rail button");
+  await rail.nth(2).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => scrollY > 0);
+  await page.keyboard.press("Tab");
+  assert.ok(await rail.nth(3).evaluate((button) => button.matches(":focus")));
+  await page.waitForFunction(() => scrollY === document.querySelectorAll(".snap")[2].offsetTop);
+  assert.equal(await rail.nth(2).getAttribute("aria-current"), "true");
+  assert.ok(await rail.nth(3).evaluate((button) => button.matches(":focus")));
+});
+
+test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const step = await page.locator(".snap").nth(1).evaluate((el) => el.offsetTop);
+
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(".intro a:focus").count(), 1);
+  await page.mouse.wheel(0, step);
+  await page.waitForSelector(".intro[inert]");
+  assert.equal(await page.locator(".panel:not([inert]) h2:focus").count(), 1);
+
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(".cta a:focus").count(), 1);
+  await page.mouse.wheel(0, -step);
+  await page.waitForSelector(".intro:not([inert])");
+  assert.equal(await page.locator("h1:focus").count(), 1);
+
+  const about = page.locator(".rail button").first();
+  await about.focus();
+  await page.mouse.wheel(0, step);
+  await page.waitForSelector(".intro[inert]");
+  assert.ok(await about.evaluate((el) => el.matches(":focus")));
+});
+
+test("keyboard focus rings stay visible on project and résumé actions", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const checkActions = async (buttons) => {
+    const actions = await buttons.all();
+    assert.equal(actions.length, 2);
+    for (const action of actions) {
+      await page.keyboard.press("Tab");
+      assert.ok(await action.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.matches(":focus-visible") && parseFloat(style.outlineWidth) >= 2 &&
+          style.clipPath === "none";
+      }), await action.textContent());
+    }
+  };
+
+  await page.goto("http://site.test/index.html");
+  await page.locator("button.hex").first().focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("h2:focus");
+  await checkActions(page.locator(".cta").first().locator("a"));
+
+  await page.goto("http://site.test/resume.html");
+  await page.locator(".contact a").last().focus();
+  await checkActions(page.locator(".actions .btn"));
+});
+
+test("keyboard navigation stays aligned and short or reduced-motion layouts stack", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  await page.locator(".hex.me").hover();
+  await page.locator(".hex.me").click();
+  const tiles = page.locator("button.hex");
+  await tiles.last().focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").textContent(), "About");
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await tiles.last().evaluate((el) => el.matches(":focus")));
+  await tiles.first().focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("h2:focus");
+  assert.equal(await page.locator(".rail [aria-current]").textContent(), "AtomixOS");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").textContent(), "Project site");
+  assert.equal(await page.locator(".sticky").evaluate((el) => el.scrollLeft), 0);
+  await page.locator(".rail button").first().click();
+  await page.waitForSelector("h1:focus");
+  assert.equal((await page.locator(".intro").boundingBox()).x, 0);
+  assert.equal(await page.locator(".panel:not([inert])").count(), 1);
+
+  for (const [width, height] of [[844, 390], [320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    // Inactive panels intentionally move decorative artwork beyond their edges.
+    const clipped = await page.locator(".inner > div:first-child, .comb, .num, .cta, .back").evaluateAll(
+      (elements) => elements.filter((element) => {
+        const box = element.closest(".panel").getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        return rect.top < box.top - 1 || rect.bottom > box.bottom + 1 ||
+          rect.left < box.left - 1 || rect.right > box.right + 1;
+      }).map((element) => element.closest(".panel").querySelector("h1,h2").textContent),
+    );
+    assert.deepEqual(clipped, [], `Clipped at ${width}x${height}: ${clipped}`);
+    if (width === 844) {
+      assert.equal(await page.locator("[inert]").count(), 0);
+      assert.ok(await page.locator(".rail").isHidden());
+    }
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
+  await page.locator(".hex.me").click();
+  await tiles.nth(1).click();
+  assert.equal(await page.locator("h2:focus").textContent(), "Nixstasis");
+  await page.locator(".back").nth(1).click();
+  assert.ok(await page.locator("h1").evaluate((el) => el.matches(":focus")));
+});
