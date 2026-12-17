@@ -275,6 +275,26 @@ test("reduced motion finishes the portrait and pauses the résumé background", 
   assert.equal(await moving("#hexface"), false);
 });
 
+test("résumé projects respect screen and print visibility", async (t) => {
+  const { build, cwd, dist } = fixture(t);
+  const path = join(cwd, "resume.json");
+  const resume = JSON.parse(readFileSync(path));
+  resume.projects = [
+    { name: "Screen", webOnly: true },
+    { name: "Print", printOnly: true },
+    { name: "Shared" },
+  ];
+  writeFileSync(join(cwd, "projects.json"), "[]");
+  writeFileSync(path, JSON.stringify(resume));
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/resume.html");
+  const titles = page.locator(".picks h3:visible");
+  assert.deepEqual(await titles.allTextContents(), ["Screen", "Shared"]);
+  await page.emulateMedia({ media: "print" });
+  assert.deepEqual(await titles.allTextContents(), ["Print", "Shared"]);
+});
+
 test("project colors and literal text survive the build", async (t) => {
   const { build, cwd, dist } = fixture(t);
   const projects = JSON.parse(readFileSync(join(cwd, "projects.json"), "utf8"));

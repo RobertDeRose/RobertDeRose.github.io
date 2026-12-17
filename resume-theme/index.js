@@ -82,7 +82,7 @@ function /** string */ list(/** !Array<string> */ items) {
 }
 
 /**
- * Divides one ordered list at the zero-based start of each era.
+ * Divides one ordered list at the zero-based start of each group.
  * @param {{highlights: !Array<string>,
  *     highlightGroups: (!Array<{title: string, start: number}>|undefined)}} job
  * @return {string}
@@ -174,6 +174,7 @@ const CONTACT_ICONS = [
 ].map(([sel, name]) => `${sel}::before { background-image: ${iconUrl(name)}; }`).join("\n");
 
 /**
+ * Renders shared projects and any entries specific to screen or print.
  * @param {!Array<!Object>=} items
  * @return {string}
  */
@@ -182,7 +183,7 @@ const projects = (items = []) =>
     ? `<ul class="picks">${items
         .map(
           (p, i) => `
-      <li${p.printOnly ? ' class="print-only"' : ""} style="--pc:${esc(p.color || PALETTE[i % PALETTE.length])}">
+      <li class="${p.printOnly ? "print-only" : p.webOnly ? "web-only" : ""}" style="--pc:${esc(p.color || PALETTE[i % PALETTE.length])}">
         <h3>${p.url ? `<a href="${esc(p.url)}">${esc(p.name)}</a>` : esc(p.name)}</h3>
         ${p.description ? `<p>${esc(p.description)}</p>` : ""}
       </li>`,
