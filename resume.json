@@ -3,7 +3,7 @@
     "name": "Robert DeRose",
     "label": "Platform Engineering | Distributed Systems & IoT",
     "image": "img/avatar.webp",
-    "url": "https://robertderose.github.io",
+    "url": "https://imrad.dev",
     "summary": "I lead engineering for SFERO, an RFID loss prevention system deployed in stores worldwide. Teams in three offices use the CI/CD standard I established to release software from more than 30 repositories.\n\nMy systems modernization work spans embedded Linux and backend services, from device messaging to database migrations for SQL Server and MySQL. My DevSecOps work includes reproducible builds and mutual TLS across a fleet of connected devices.",
     "profiles": [
       {
@@ -104,7 +104,7 @@
   "projects": [
     {
       "name": "Nixstasis",
-      "url": "https://robertderose.github.io/nixstasis/",
+      "url": "https://imrad.dev/nixstasis/",
       "startDate": "2025-11",
       "description": "Self-hosted IoT fleet monitoring and remote device access, no inbound ports.",
       "highlights": [
@@ -126,7 +126,7 @@
     },
     {
       "name": "AtomixOS",
-      "url": "https://robertderose.github.io/atomixos/",
+      "url": "https://imrad.dev/atomixos/",
       "startDate": "2026-04",
       "description": "NixOS for single-board computers with atomic A/B system updates and automatic rollback.",
       "highlights": [
@@ -146,7 +146,7 @@
     {
       "name": "container-krun-runtime",
       "webOnly": true,
-      "url": "https://robertderose.github.io/container-krun-runtime/",
+      "url": "https://imrad.dev/container-krun-runtime/",
       "startDate": "2026",
       "description": "libkrun virtualization runtime for Apple's container; reclaims freed memory for macOS.",
       "highlights": [
@@ -165,7 +165,7 @@
     {
       "name": "container-compose-plugin",
       "webOnly": true,
-      "url": "https://robertderose.github.io/container-compose-plugin/",
+      "url": "https://imrad.dev/container-compose-plugin/",
       "startDate": "2026",
       "description": "Unmodified Docker Compose for Apple's container CLI.",
       "highlights": [
@@ -183,7 +183,7 @@
     {
       "name": "HexBox",
       "webOnly": true,
-      "url": "https://robertderose.github.io/nix-hex-box/",
+      "url": "https://imrad.dev/nix-hex-box/",
       "startDate": "2026",
       "description": "On-demand ARM64 Linux Nix builder for nix-darwin, in Apple's container.",
       "highlights": [
