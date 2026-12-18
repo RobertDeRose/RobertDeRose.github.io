@@ -75,11 +75,16 @@ opens the print dialog with the print stylesheet.
   build takes the shared URL and three- or six-digit hex color from
   `resume.json`. Set `title` for a shorter landing page name. Project names,
   groups, descriptions and tags display as plain text. Project tiles alternate
-  between rows of two and three. An empty list leaves just the introduction.
+  between rows of two and three. On load, the tiles fly into place around
+  the stationary portrait. Focusing a tile finishes the entrance immediately.
+  Reduced motion skips the entrance. An empty list leaves just the introduction.
 - `site/index.html` holds the introduction. `site/css/` holds the stylesheets
-  and `site/js/` holds browser behavior. Short or narrow screens and reduced
-  motion use a vertical project list. Enabling reduced motion while the site
-  is open restores the name, shows the finished portrait and stops both
+  and `site/js/` holds browser behavior. On desktop, each vertical wheel or
+  trackpad gesture advances one project. The text and hexagon settle together
+  before the next gesture can advance. Reversing direction and selecting a
+  project directly bypass the pause. Short or narrow screens and reduced
+  motion use a vertical list. Turning on reduced motion restores the name,
+  shows the finished portrait and stops both
   background animations. The portrait stays still if motion is enabled again.
   The résumé stacks its main sections in print, with two project columns and
   three skill columns.

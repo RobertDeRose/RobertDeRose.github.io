@@ -95,6 +95,41 @@ if (ctx) {
   frame();
 }
 
+/**
+ * Assembles each pair and trio of project tiles around the stationary portrait.
+ * @param {!Element} comb Project grid.
+ */
+export function assembleTiles(comb) {
+  if (reduced) return;
+
+  // The upper pair curves around the portrait. The center slides into the gap last.
+  const entrances = [
+    [["-32vmax -68vh", "-155% -30vh", "-92% -35%"], "-22deg", 60],
+    [["32vmax -68vh", "155% -30vh", "92% -35%"], "22deg", 150],
+    [["-53vmax 56vh"], "-28deg", 240],
+    [["0 55vh"], "0deg", 420],
+    [["53vmax 56vh"], "28deg", 330],
+  ];
+  const flights = Array.from(comb.querySelectorAll("button"), (tile, i) => {
+    const [path, rotate, delay] = entrances[i % entrances.length];
+    return tile.animate({
+      translate: [...path, "0 0"],
+      rotate: [rotate, "0deg"],
+      scale: [.75, 1],
+      opacity: [0, 1, 1, 1],
+    }, { delay, duration: 1000, easing: "cubic-bezier(.24, .72, .25, 1)", fill: "backwards" });
+  });
+
+  // A moving button should never carry the keyboard focus ring off screen.
+  const settle = () => flights.forEach((flight) => flight.finish());
+  comb.addEventListener("focusin", settle);
+  motion.addEventListener("change", settle);
+  Promise.allSettled(flights.map((flight) => flight.finished)).then(() => {
+    comb.removeEventListener("focusin", settle);
+    motion.removeEventListener("change", settle);
+  });
+}
+
 // Hovering the name shakes its letters harder and harder; after three seconds
 // they blow apart, the lattice ripples in every project color, and they return.
 /** @param {!Array<string>} colors */
