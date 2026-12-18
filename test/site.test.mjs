@@ -512,6 +512,19 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
   await page.mouse.wheel(0, 120);
   await page.mouse.wheel(0, -120);
   await centered(1);
+
+  // Reverse before the first scroll update, then deliver more momentum on the next frame.
+  const stops = await page.evaluate(async () => {
+    const wheel = (deltaY) => {
+      window.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+      return scrollY;
+    };
+    const forward = wheel(120);
+    const reverse = wheel(-120);
+    await new Promise(requestAnimationFrame);
+    return [forward, reverse, wheel(-80)];
+  });
+  assert.deepEqual(stops, [1048, 524, 524]);
 });
 
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {

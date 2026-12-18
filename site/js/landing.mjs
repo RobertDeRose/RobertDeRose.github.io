@@ -43,6 +43,7 @@ projects.forEach((project, i) => {
 const panels = [...track.children];
 const last = panels.length - 1;
 const stops = [];
+const ARRIVAL_PAUSE_MS = 650;
 let landed = 0;
 let focusTarget = null;
 let arrival = null;
@@ -108,7 +109,8 @@ function stepProject(event) {
   const index = (arrival?.index ?? Math.round(position)) + direction;
   if (!stops[index]) return;
   focusTarget = null;
-  arrival = { index, direction, until: 0 };
+  // A quick reversal can return to the centered panel without a glide.
+  arrival = { index, direction, until: now + ARRIVAL_PAUSE_MS };
   stops[index].scrollIntoView({ behavior: "instant" });
 }
 
@@ -124,8 +126,8 @@ function glide(now) {
   position += (lead - position) * blend;
   if (Math.max(Math.abs(target - lead), Math.abs(target - position)) * innerWidth < .5) {
     position = lead = target;
-    // Start the pause only once the text and hexagon have both landed.
-    if (arrival?.index === position) arrival.until = now + 650;
+    // Give the full pause once the text and hexagon have both landed.
+    if (arrival?.index === position) arrival.until = now + ARRIVAL_PAUSE_MS;
     frame = 0;
   } else {
     frame = requestAnimationFrame(glide);
