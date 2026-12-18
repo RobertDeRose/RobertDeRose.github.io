@@ -204,6 +204,26 @@ test("print, reveal, browser download and private PDF agree on overrides", async
   assert.ok(await zoom() < letter);
 });
 
+test("the middle initial spans both rows on the right while the heading reads in name order", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  await page.evaluate(() => document.fonts.ready);
+  const name = JSON.parse(readFileSync("resume.json", "utf8")).basics.name;
+  const heading = page.getByRole("heading", { level: 1, name, exact: true });
+  assert.equal(await heading.textContent(), name);
+
+  for (const width of [320, 761, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first, initial, last] = await heading.evaluate((h1) =>
+      Array.from(h1.children, (word) => word.getBoundingClientRect().toJSON()));
+    assert.ok(initial.left >= Math.max(first.right, last.right) && initial.right <= width);
+    assert.ok(Math.abs(initial.top - first.top) < 2);
+    assert.ok(Math.abs(initial.bottom - last.bottom) < 2);
+  }
+});
+
 test("enabling reduced motion restores the name mid-animation", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

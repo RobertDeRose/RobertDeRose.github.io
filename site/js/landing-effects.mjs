@@ -101,13 +101,16 @@ if (ctx) {
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
   const chars = [];
-  const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
-  const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
-  texts.forEach(t => {
-    const frag = document.createDocumentFragment();
-    for (const c of t.textContent) { const e = document.createElement("span"); e.className = "ch"; e.textContent = c; frag.appendChild(e); chars.push(e); }
-    t.replaceWith(frag);
-  });
+  for (const word of h1.children) {
+    const letters = Array.from(word.textContent, (character) => {
+      const letter = document.createElement("span");
+      letter.className = "ch";
+      letter.textContent = character;
+      return letter;
+    });
+    word.replaceChildren(...letters);
+    chars.push(...letters);
+  }
   const FUSE = 3000;
   let state = "idle", start = 0, raf = 0;
   const timers = [];
