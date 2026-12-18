@@ -135,27 +135,27 @@ function glide(now) {
 
 /** @param {Event=} event Scroll, layout or motion preference change. */
 function update(event) {
-  const scrolling = event?.type === "scroll";
-  if (!scrolling) {
-    arrival = null;
+  const progress = stacked() ? null : scrollPosition();
+  // Keep the glide and its pause across resizes that preserve the wheel destination.
+  if (arrival && progress !== arrival.index) arrival = null;
+  const snap = event?.type !== "scroll" && !arrival;
+  if (snap) {
     cancelAnimationFrame(frame);
     frame = 0;
   }
-  if (stacked()) {
+  if (progress === null) {
     focusTarget = null;
     const mid = innerHeight / 2;
     const index = panels.findIndex((panel) => panel.getBoundingClientRect().bottom > mid);
-    if (!scrolling) panels.forEach((panel) => { panel.inert = false; });
+    if (snap) panels.forEach((panel) => { panel.inert = false; });
     tintLattice(0, colors[Math.max(index, 0)]);
     return;
   }
 
-  const progress = scrollPosition();
-  if (arrival && progress !== arrival.index) arrival = null;
   const index = Math.floor(progress);
   const f = progress - index;
   target = index + f * f * (3 - 2 * f);
-  if (!scrolling) {
+  if (snap) {
     position = lead = target;
     render();
   } else if (!frame && position !== target) {

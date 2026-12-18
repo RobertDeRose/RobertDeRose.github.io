@@ -477,7 +477,8 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
 
   await page.mouse.wheel(0, 40);
   await centered(1);
-  // A late momentum event must not queue a second slide after the pause.
+  // Resizing at rest must not let late momentum start another slide.
+  await page.setViewportSize({ width: 885, height: 524 });
   await page.waitForTimeout(300);
   await page.mouse.wheel(0, 120);
   await page.waitForTimeout(450);
@@ -485,7 +486,12 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
   assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0);
 
   await page.mouse.wheel(0, 2400);
+  // A resize during the glide must still leave a pause once the project lands.
+  await page.waitForFunction(() =>
+    document.querySelectorAll(".panel")[1].getBoundingClientRect().left < 0);
+  await page.setViewportSize({ width: 865, height: 524 });
   await centered(2);
+  await page.mouse.wheel(0, 120);
   await page.mouse.wheel(0, -120);
   await centered(1);
 });
