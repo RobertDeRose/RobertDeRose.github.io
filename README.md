@@ -76,7 +76,8 @@ opens the print dialog with the print stylesheet.
   `resume.json`. Set `title` for a shorter landing page name. Project names,
   groups, descriptions and tags display as plain text. Project tiles alternate
   between rows of two and three. On load, the tiles fly into place around
-  the stationary portrait. Focusing a tile finishes the entrance immediately.
+  the stationary portrait. Pressing a moving tile holds it in place until
+  release or drag-out. Keyboard focus finishes the entrance immediately.
   Reduced motion skips the entrance. An empty list leaves just the introduction.
 - `site/index.html` holds the introduction. `site/css/` holds the stylesheets
   and `site/js/` holds browser behavior. On desktop, each vertical wheel or

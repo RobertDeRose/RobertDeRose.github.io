@@ -110,24 +110,37 @@ export function assembleTiles(comb) {
     [["0 55vh"], "0deg", 420],
     [["53vmax 56vh"], "28deg", 330],
   ];
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
   const flights = Array.from(comb.querySelectorAll("button"), (tile, i) => {
     const [path, rotate, delay] = entrances[i % entrances.length];
-    return tile.animate({
+    const flight = tile.animate({
       translate: [...path, "0 0"],
       rotate: [rotate, "0deg"],
       scale: [.75, 1],
       opacity: [0, 1, 1, 1],
     }, { delay, duration: 1000, easing: "cubic-bezier(.24, .72, .25, 1)", fill: "backwards" });
+
+    // Keep the click target under the pointer until release or drag-out.
+    tile.addEventListener("pointerdown", () => {
+      if (flight.playState === "running") flight.pause();
+    }, options);
+    const resume = () => {
+      if (flight.playState === "paused") flight.play();
+    };
+    tile.addEventListener("pointerup", resume, options);
+    tile.addEventListener("pointerleave", resume, options);
+    tile.addEventListener("pointercancel", resume, options);
+    return flight;
   });
 
   // A moving button should never carry the keyboard focus ring off screen.
   const settle = () => flights.forEach((flight) => flight.finish());
-  comb.addEventListener("focusin", settle);
-  motion.addEventListener("change", settle);
-  Promise.allSettled(flights.map((flight) => flight.finished)).then(() => {
-    comb.removeEventListener("focusin", settle);
-    motion.removeEventListener("change", settle);
-  });
+  comb.addEventListener("focusin", (event) => {
+    if (event.target.matches(":focus-visible")) settle();
+  }, options);
+  motion.addEventListener("change", settle, options);
+  Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
 }
 
 // Hovering the name shakes its letters harder and harder; after three seconds

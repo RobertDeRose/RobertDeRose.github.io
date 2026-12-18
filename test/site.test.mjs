@@ -360,7 +360,7 @@ test("project colors and literal text survive the build", async (t) => {
   });
 });
 
-test("only project tiles fly in and focus or reduced motion settles them", async (t) => {
+test("flying tiles accept clicks and settle for keyboard focus or reduced motion", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
@@ -371,23 +371,41 @@ test("only project tiles fly in and focus or reduced motion settles them", async
       for (const animation of grid.getAnimations({ subtree: true })) animation.pause();
     });
   });
-  const flying = () => page.locator(".comb .hex").evaluateAll((tiles) =>
+  const pausedTiles = () => page.locator(".comb .hex").evaluateAll((tiles) =>
     tiles.filter((tile) => tile.getAnimations().some((a) => a.playState === "paused"))
       .map((tile) => tile.textContent));
 
   await page.goto("http://site.test/index.html");
   const buttons = page.locator(".comb button");
-  assert.deepEqual(await flying(), await buttons.allTextContents());
+  assert.deepEqual(await pausedTiles(), await buttons.allTextContents());
+
+  // Slow the flight so the pointer lands on the tile well before its destination.
+  const point = await buttons.first().evaluate((tile) => {
+    const [flight] = tile.getAnimations();
+    flight.currentTime = 330;
+    flight.playbackRate = .01;
+    flight.play();
+    const rect = tile.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  assert.deepEqual(await pausedTiles(), await buttons.allTextContents());
+  await page.mouse.up();
+  await page.waitForSelector("h2:focus");
+  assert.equal(await page.locator(".rail [aria-current]").textContent(), "AtomixOS");
+
+  await page.goto("http://site.test/index.html");
   await buttons.first().focus();
-  assert.deepEqual(await flying(), []);
+  assert.deepEqual(await pausedTiles(), []);
   assert.ok(await buttons.first().evaluate((tile) => tile.getBoundingClientRect().top > 0));
 
   await page.reload();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
-  assert.deepEqual(await flying(), []);
+  assert.deepEqual(await pausedTiles(), []);
   await page.reload();
-  assert.deepEqual(await flying(), []);
+  assert.deepEqual(await pausedTiles(), []);
 });
 
 test("a sixth project starts a new row on narrow screens", async (t) => {
