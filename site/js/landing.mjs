@@ -1,5 +1,5 @@
 import projects from "./projects.mjs";
-import { animateName, ripple, tintLattice } from "./landing-effects.mjs";
+import { animateName, assembleTiles, ripple, tintLattice } from "./landing-effects.mjs";
 
 const track = document.getElementById("track");
 const story = document.getElementById("story");
@@ -42,8 +42,13 @@ projects.forEach((project, i) => {
 
 const panels = [...track.children];
 const last = panels.length - 1;
+const stops = [];
+const ARRIVAL_PAUSE_MS = 650;
 let landed = 0;
 let focusTarget = null;
+let arrival = null;
+let target = 0, lead = 0, position = 0;
+let frame = 0, previousTime = 0;
 
 /**
  * @param {!Element} element
@@ -62,6 +67,7 @@ function stacked() {
 
 /** @param {number} index Zero selects the introduction. */
 function goTo(index) {
+  arrival = null;
   const panel = panels[index];
   if (stacked()) {
     panel.scrollIntoView({ behavior: motion.matches ? "instant" : "smooth" });
@@ -69,36 +75,99 @@ function goTo(index) {
     return;
   }
   focusTarget = index;
-  const top = story.offsetTop + (story.offsetHeight - innerHeight) * index / last;
-  window.scrollTo({ top, behavior: "smooth" });
-  update();
+  stops[index].scrollIntoView({ behavior: "smooth" });
+  if (!frame && target === index) render();
+}
+
+/** @return {number} Native scroll position in panels. */
+function scrollPosition() {
+  const { top, height } = story.getBoundingClientRect();
+  const step = height / panels.length;
+  const raw = Math.min(last, Math.max(0, -top / step));
+  // The browser can round a navigation stop to a whole pixel.
+  const nearest = Math.round(raw);
+  return Math.abs(raw - nearest) * step < 1 ? nearest : raw;
 }
 
 /**
- * Holds each panel still at both ends of its transition.
- * @param {number} raw Scroll position in fractional panels.
- * @return {number} Eased panel position.
+ * Advance one whole panel per gesture. Reversing direction is always allowed.
+ * @param {!WheelEvent} event
  */
-function settle(raw) {
-  const hold = .45;
-  const index = Math.floor(raw);
-  const f = Math.min(1, Math.max(0, (raw - index - hold / 2) / (1 - hold)));
-  return index + f * f * (3 - 2 * f);
+function stepProject(event) {
+  if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+      event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || stacked()) return;
+
+  event.preventDefault();
+  const direction = Math.sign(event.deltaY);
+  const now = performance.now();
+  if (arrival?.direction === direction && (position !== arrival.index || now < arrival.until)) {
+    // Keep momentum from the same gesture from starting another transition.
+    arrival.until = Math.max(arrival.until, now + 180);
+    return;
+  }
+
+  const index = (arrival?.index ?? Math.round(position)) + direction;
+  if (!stops[index]) return;
+  focusTarget = null;
+  // A quick reversal can return to the centered panel without a glide.
+  arrival = { index, direction, until: now + ARRIVAL_PAUSE_MS };
+  stops[index].scrollIntoView({ behavior: "instant" });
 }
 
-/** Keeps keyboard focus and the navigation rail on the visible panel. */
-function update() {
-  if (stacked()) {
+/**
+ * Two short easing passes soften the start and end of each wheel step.
+ * @param {number} now Animation frame timestamp in milliseconds.
+ */
+function glide(now) {
+  const elapsed = Math.max(0, now - previousTime);
+  previousTime = now;
+  const blend = 1 - Math.exp(-elapsed / (arrival ? 70 : 45));
+  lead += (target - lead) * blend;
+  position += (lead - position) * blend;
+  if (Math.max(Math.abs(target - lead), Math.abs(target - position)) * innerWidth < .5) {
+    position = lead = target;
+    // Give the full pause once the text and hexagon have both landed.
+    if (arrival?.index === position) arrival.until = now + ARRIVAL_PAUSE_MS;
+    frame = 0;
+  } else {
+    frame = requestAnimationFrame(glide);
+  }
+  render();
+}
+
+/** @param {Event=} event Scroll, layout or motion preference change. */
+function update(event) {
+  const progress = stacked() ? null : scrollPosition();
+  // Keep the glide and its pause across resizes that preserve the wheel destination.
+  if (arrival && progress !== arrival.index) arrival = null;
+  const snap = event?.type !== "scroll" && !arrival;
+  if (snap) {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  if (progress === null) {
     focusTarget = null;
     const mid = innerHeight / 2;
     const index = panels.findIndex((panel) => panel.getBoundingClientRect().bottom > mid);
-    panels.forEach((panel) => { panel.inert = false; });
+    if (snap) panels.forEach((panel) => { panel.inert = false; });
     tintLattice(0, colors[Math.max(index, 0)]);
     return;
   }
 
-  const progress = -story.getBoundingClientRect().top / (story.offsetHeight - innerHeight);
-  const position = settle(Math.min(1, Math.max(0, progress)) * last);
+  const index = Math.floor(progress);
+  const f = progress - index;
+  target = index + f * f * (3 - 2 * f);
+  if (snap) {
+    position = lead = target;
+    render();
+  } else if (!frame && position !== target) {
+    previousTime = performance.now();
+    frame = requestAnimationFrame(glide);
+  }
+}
+
+/** Keeps the artwork, focus and navigation rail aligned with the visible panel. */
+function render() {
   track.style.transform = `translate3d(${-position * 100}vw,0,0)`;
   const start = Math.floor(position);
   tintLattice(position, colors[start], colors[start + 1]);
@@ -140,11 +209,13 @@ function cancelFocusTransfer() {
 
 animateName(colors);
 if (projects.length) {
+  story.style.setProperty("--panels", panels.length);
   panels.forEach((panel, i) => {
     const snap = document.createElement("div");
     snap.className = "snap";
-    snap.style.top = `calc((100% - 100vh) * ${i / last})`;
+    snap.style.top = `${i * 100}vh`;
     story.append(snap);
+    stops.push(snap);
 
     const button = document.createElement("button");
     button.type = "button";
@@ -153,12 +224,17 @@ if (projects.length) {
     rail.append(button);
   });
 
+  addEventListener("wheel", stepProject, { passive: false });
   addEventListener("scroll", update, { passive: true });
   // A new focus choice takes priority over the destination of a smooth scroll.
   addEventListener("focusin", cancelFocusTransfer);
-  addEventListener("scrollend", cancelFocusTransfer);
+  // The track can still be catching up when native scrolling ends.
+  addEventListener("scrollend", () => {
+    if (target !== focusTarget) cancelFocusTransfer();
+  });
   addEventListener("resize", update);
   motion.addEventListener("change", update);
   document.documentElement.classList.add("projects-ready");
   update();
+  assembleTiles(comb);
 }

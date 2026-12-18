@@ -95,19 +95,70 @@ if (ctx) {
   frame();
 }
 
+/**
+ * Assembles each pair and trio of project tiles around the stationary portrait.
+ * @param {!Element} comb Project grid.
+ */
+export function assembleTiles(comb) {
+  if (reduced) return;
+
+  // The upper pair curves around the portrait. The center slides into the gap last.
+  const entrances = [
+    [["-32vmax -68vh", "-155% -30vh", "-92% -35%"], "-22deg", 60],
+    [["32vmax -68vh", "155% -30vh", "92% -35%"], "22deg", 150],
+    [["-53vmax 56vh"], "-28deg", 240],
+    [["0 55vh"], "0deg", 420],
+    [["53vmax 56vh"], "28deg", 330],
+  ];
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const flights = Array.from(comb.querySelectorAll("button"), (tile, i) => {
+    const [path, rotate, delay] = entrances[i % entrances.length];
+    const flight = tile.animate({
+      translate: [...path, "0 0"],
+      rotate: [rotate, "0deg"],
+      scale: [.75, 1],
+      opacity: [0, 1, 1, 1],
+    }, { delay, duration: 1000, easing: "cubic-bezier(.24, .72, .25, 1)", fill: "backwards" });
+
+    // Keep the click target under the pointer until release or drag-out.
+    tile.addEventListener("pointerdown", () => {
+      if (flight.playState === "running") flight.pause();
+    }, options);
+    const resume = () => {
+      if (flight.playState === "paused") flight.play();
+    };
+    tile.addEventListener("pointerup", resume, options);
+    tile.addEventListener("pointerleave", resume, options);
+    tile.addEventListener("pointercancel", resume, options);
+    return flight;
+  });
+
+  // A moving button should never carry the keyboard focus ring off screen.
+  const settle = () => flights.forEach((flight) => flight.finish());
+  comb.addEventListener("focusin", (event) => {
+    if (event.target.matches(":focus-visible")) settle();
+  }, options);
+  motion.addEventListener("change", settle, options);
+  Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
+}
+
 // Hovering the name shakes its letters harder and harder; after three seconds
 // they blow apart, the lattice ripples in every project color, and they return.
 /** @param {!Array<string>} colors */
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
   const chars = [];
-  const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
-  const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
-  texts.forEach(t => {
-    const frag = document.createDocumentFragment();
-    for (const c of t.textContent) { const e = document.createElement("span"); e.className = "ch"; e.textContent = c; frag.appendChild(e); chars.push(e); }
-    t.replaceWith(frag);
-  });
+  for (const word of h1.children) {
+    const letters = Array.from(word.textContent, (character) => {
+      const letter = document.createElement("span");
+      letter.className = "ch";
+      letter.textContent = character;
+      return letter;
+    });
+    word.replaceChildren(...letters);
+    chars.push(...letters);
+  }
   const FUSE = 3000;
   let state = "idle", start = 0, raf = 0;
   const timers = [];

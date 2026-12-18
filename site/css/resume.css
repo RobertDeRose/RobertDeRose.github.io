@@ -21,7 +21,8 @@ a:hover { color: var(--accent); }
 .photo:hover .real { opacity: 1; }
 .photo b { display: grid; place-items: center; height: 100%; font: 54px var(--display); letter-spacing: .02em; background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .label { font: 500 13px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin: 0; }
-h1 { font: clamp(52px, 8vw, 104px)/.88 var(--display); text-transform: uppercase; margin: 6px 0 14px; letter-spacing: .005em; }
+.id { container-type: inline-size; }
+h1 { font: min(15cqi, 104px)/.88 var(--display); text-transform: uppercase; margin: 6px 0 14px; letter-spacing: .005em; }
 .reveal { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
 .reveal:hover { color: var(--accent); }
 .pc { display: none; }
@@ -104,7 +105,7 @@ aside .tags { margin-top: 8px; }
   .page { padding: 0; max-width: none; }
   .top { grid-template-columns: 1fr; }
   /* Sized so the name ends where the title line above it ends, as on the website. */
-  h1 { font-size: 90.8px; }
+  h1 { font-size: 72px; }
   .summary { max-width: none; margin-top: 18px; }
   /* Block layout: Chrome won't break a page inside a grid row, so a grid pushed the sidebar to a new page whole. */
   .cols { display: block; margin-top: 22px; }

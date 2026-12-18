@@ -204,6 +204,26 @@ test("print, reveal, browser download and private PDF agree on overrides", async
   assert.ok(await zoom() < letter);
 });
 
+test("the middle initial spans both rows on the right while the heading reads in name order", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  await page.evaluate(() => document.fonts.ready);
+  const name = JSON.parse(readFileSync("resume.json", "utf8")).basics.name;
+  const heading = page.getByRole("heading", { level: 1, name, exact: true });
+  assert.equal(await heading.textContent(), name);
+
+  for (const width of [320, 761, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first, initial, last] = await heading.evaluate((h1) =>
+      Array.from(h1.children, (word) => word.getBoundingClientRect().toJSON()));
+    assert.ok(initial.left >= Math.max(first.right, last.right) && initial.right <= width);
+    assert.ok(Math.abs(initial.top - first.top) < 2);
+    assert.ok(Math.abs(initial.bottom - last.bottom) < 2);
+  }
+});
+
 test("enabling reduced motion restores the name mid-animation", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
@@ -324,7 +344,11 @@ test("project colors and literal text survive the build", async (t) => {
   await t.test("the lattice matches three- and six-digit project colors", async () => {
     for (const i of [1, 2]) {
       await page.locator(".snap").nth(i).evaluate((snap) => snap.scrollIntoView());
-      await page.waitForSelector(`.panel:nth-child(${i + 1}):not([inert])`);
+      // The lattice blends the two colors until the panel reaches its destination.
+      await page.waitForFunction((i) => {
+        const panel = document.querySelectorAll(".panel")[i];
+        return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01;
+      }, i);
       const colors = await page.evaluate(async () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const label = document.querySelector(".panel:not([inert]) .num");
@@ -334,6 +358,54 @@ test("project colors and literal text survive the build", async (t) => {
       assert.deepEqual(colors[0], colors[1]);
     }
   });
+});
+
+test("flying tiles accept clicks and settle for keyboard focus or reduced motion", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  // Freeze the entrance before navigation finishes so slow image loads cannot hide it.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const grid = document.querySelector(".comb");
+      for (const animation of grid.getAnimations({ subtree: true })) animation.pause();
+    });
+  });
+  const pausedTiles = () => page.locator(".comb .hex").evaluateAll((tiles) =>
+    tiles.filter((tile) => tile.getAnimations().some((a) => a.playState === "paused"))
+      .map((tile) => tile.textContent));
+
+  await page.goto("http://site.test/index.html");
+  const buttons = page.locator(".comb button");
+  assert.deepEqual(await pausedTiles(), await buttons.allTextContents());
+
+  // Slow the flight so the pointer lands on the tile well before its destination.
+  const point = await buttons.first().evaluate((tile) => {
+    const [flight] = tile.getAnimations();
+    flight.currentTime = 330;
+    flight.playbackRate = .01;
+    flight.play();
+    const rect = tile.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  assert.deepEqual(await pausedTiles(), await buttons.allTextContents());
+  await page.mouse.up();
+  await page.waitForSelector("h2:focus");
+  assert.equal(await page.locator(".rail [aria-current]").textContent(), "AtomixOS");
+
+  await page.goto("http://site.test/index.html");
+  await buttons.first().focus();
+  assert.deepEqual(await pausedTiles(), []);
+  assert.ok(await buttons.first().evaluate((tile) => tile.getBoundingClientRect().top > 0));
+
+  await page.reload();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
+  assert.deepEqual(await pausedTiles(), []);
+  await page.reload();
+  assert.deepEqual(await pausedTiles(), []);
 });
 
 test("a sixth project starts a new row on narrow screens", async (t) => {
@@ -408,6 +480,53 @@ test("tabbing during smooth scrolling keeps the new focus choice", async (t) => 
   assert.ok(await rail.nth(3).evaluate((button) => button.matches(":focus")));
 });
 
+test("each wheel gesture centers one whole project and leaves it at rest", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.setViewportSize({ width: 865, height: 524 });
+  await page.goto("http://site.test/index.html");
+  const centered = (index) => page.waitForFunction((i) => {
+    const panel = document.querySelectorAll(".panel")[i];
+    const art = panel.querySelector(".art");
+    return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
+      new DOMMatrix(getComputedStyle(art).transform).isIdentity;
+  }, index);
+
+  await page.mouse.wheel(0, 40);
+  await centered(1);
+  // Resizing at rest must not let late momentum start another slide.
+  await page.setViewportSize({ width: 885, height: 524 });
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(450);
+  assert.equal(await page.evaluate(() => scrollY), 524);
+  assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0);
+
+  await page.mouse.wheel(0, 2400);
+  // A resize during the glide must still leave a pause once the project lands.
+  await page.waitForFunction(() =>
+    document.querySelectorAll(".panel")[1].getBoundingClientRect().left < 0);
+  await page.setViewportSize({ width: 865, height: 524 });
+  await centered(2);
+  await page.mouse.wheel(0, 120);
+  await page.mouse.wheel(0, -120);
+  await centered(1);
+
+  // Reverse before the first scroll update, then deliver more momentum on the next frame.
+  const stops = await page.evaluate(async () => {
+    const wheel = (deltaY) => {
+      window.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+      return scrollY;
+    };
+    const forward = wheel(120);
+    const reverse = wheel(-120);
+    await new Promise(requestAnimationFrame);
+    return [forward, reverse, wheel(-80)];
+  });
+  assert.deepEqual(stops, [1048, 524, 524]);
+});
+
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
@@ -418,6 +537,10 @@ test("direct scrolling transfers focus only from the outgoing panel", async (t) 
   await page.keyboard.press("Tab");
   assert.equal(await page.locator(".intro a:focus").count(), 1);
   await page.mouse.wheel(0, step);
+  await page.waitForFunction(() => {
+    const offset = -document.querySelector(".intro").getBoundingClientRect().left;
+    return offset > 0 && offset < innerWidth;
+  });
   await page.waitForSelector(".intro[inert]");
   assert.equal(await page.locator(".panel:not([inert]) h2:focus").count(), 1);
 
@@ -488,7 +611,7 @@ test("keyboard navigation stays aligned and short or reduced-motion layouts stac
   assert.equal((await page.locator(".intro").boundingBox()).x, 0);
   assert.equal(await page.locator(".panel:not([inert])").count(), 1);
 
-  for (const [width, height] of [[844, 390], [320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+  for (const [width, height] of [[844, 390], [320, 640], [390, 844], [865, 524], [768, 1024], [1024, 768], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     // Inactive panels intentionally move decorative artwork beyond their edges.
