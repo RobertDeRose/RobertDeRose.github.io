@@ -30,7 +30,7 @@
         "Made builds reproducible and 10× faster by running each GitHub Actions job on a fresh self-hosted runner",
         "Cut APT publishing time from hours to under a minute with filesystem watchers and a cached package index",
         "Built Copier templates for CI/CD, packaging and UI development, including the REST service template behind Readfinity Core",
-        "Introduced spec-driven development with Claude Code, Codex and Beads. Required code review helped the team expand its use of coding agents from individual tasks to whole projects",
+        "Developed a workflow in which engineers review intended behavior and AI agents write the code from the same documentation users receive",
         "Replaced a roughly 64,000-line DDS messaging prototype in about two weeks using Zenoh and an MQTT bridge. Added mutual TLS (mTLS), per-application leader election and a React operator console",
         "Led development of the Python service that provisions, monitors and updates RFID and EAS readers. Added three hardware families and over-the-air firmware updates over MQTT",
         "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
@@ -318,12 +318,13 @@
       ]
     },
     {
-      "name": "Agentic development",
+      "name": "AI-Assisted Development",
       "keywords": [
-        "Anthropic and OpenAI models (Claude Code, Codex)",
+        "Claude Code",
+        "Codex",
         "OpenCode",
-        "local models",
-        "spec-driven development",
+        "Local language models",
+        "Documentation-Driven Development",
         "Beads"
       ]
     }
