@@ -43,7 +43,8 @@ projects.forEach((project, i) => {
 const panels = [...track.children];
 const last = panels.length - 1;
 const stops = [];
-const ARRIVAL_PAUSE_MS = 650;
+const WHEEL_GAP_MS = 120;
+const WHEEL_NOISE_PX = 4;
 let landed = 0;
 let focusTarget = null;
 let arrival = null;
@@ -99,19 +100,26 @@ function stepProject(event) {
 
   event.preventDefault();
   const direction = Math.sign(event.deltaY);
+  const delta = Math.abs(event.deltaY);
   const now = performance.now();
-  if (arrival?.direction === direction && (position !== arrival.index || now < arrival.until)) {
-    // Keep momentum from the same gesture from starting another transition.
-    arrival.until = Math.max(arrival.until, now + 180);
-    return;
+  const current = Math.round(scrollPosition());
+  if (arrival?.direction === direction && arrival.index === current) {
+    // A fading trackpad swipe can end with several tiny, uneven deltas.
+    // Steady mouse-wheel ticks must still advance once the project has landed.
+    const continuous = now - arrival.time < WHEEL_GAP_MS;
+    const fading = delta < arrival.delta ||
+      (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && delta <= WHEEL_NOISE_PX);
+    arrival.time = now;
+    arrival.delta = delta;
+    if (position !== current || (continuous && fading)) return;
   }
 
-  const index = (arrival?.index ?? Math.round(position)) + direction;
+  const index = current + direction;
   if (!stops[index]) return;
   focusTarget = null;
-  // A quick reversal can return to the centered panel without a glide.
-  arrival = { index, direction, until: now + ARRIVAL_PAUSE_MS };
-  stops[index].scrollIntoView({ behavior: "instant" });
+  arrival = { index, direction, time: now, delta };
+  // Move the document directly, even when reversing before the next scroll event.
+  window.scrollTo({ top: story.offsetTop + stops[index].offsetTop, behavior: "instant" });
 }
 
 /**
@@ -121,13 +129,11 @@ function stepProject(event) {
 function glide(now) {
   const elapsed = Math.max(0, now - previousTime);
   previousTime = now;
-  const blend = 1 - Math.exp(-elapsed / (arrival ? 70 : 45));
+  const blend = 1 - Math.exp(-elapsed / 45);
   lead += (target - lead) * blend;
   position += (lead - position) * blend;
   if (Math.max(Math.abs(target - lead), Math.abs(target - position)) * innerWidth < .5) {
     position = lead = target;
-    // Give the full pause once the text and hexagon have both landed.
-    if (arrival?.index === position) arrival.until = now + ARRIVAL_PAUSE_MS;
     frame = 0;
   } else {
     frame = requestAnimationFrame(glide);
@@ -138,7 +144,7 @@ function glide(now) {
 /** @param {Event=} event Scroll, layout or motion preference change. */
 function update(event) {
   const progress = stacked() ? null : scrollPosition();
-  // Keep the glide and its pause across resizes that preserve the wheel destination.
+  // Preserve the glide across resizes that keep the wheel destination.
   if (arrival && progress !== arrival.index) arrival = null;
   const snap = event?.type !== "scroll" && !arrival;
   if (snap) {

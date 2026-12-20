@@ -495,25 +495,21 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
 
   await page.mouse.wheel(0, 40);
   await centered(1);
-  // Resizing at rest must not let late momentum start another slide.
+  // A fresh gesture works immediately after landing, even across a resize.
   await page.setViewportSize({ width: 885, height: 524 });
-  await page.waitForTimeout(300);
-  await page.mouse.wheel(0, 120);
-  await page.waitForTimeout(450);
   assert.equal(await page.evaluate(() => scrollY), 524);
   assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0);
 
   await page.mouse.wheel(0, 2400);
-  // A resize during the glide must still leave a pause once the project lands.
+  // Resizing during a glide keeps its destination.
   await page.waitForFunction(() =>
     document.querySelectorAll(".panel")[1].getBoundingClientRect().left < 0);
   await page.setViewportSize({ width: 865, height: 524 });
   await centered(2);
-  await page.mouse.wheel(0, 120);
   await page.mouse.wheel(0, -120);
   await centered(1);
 
-  // Reverse before the first scroll update, then deliver more momentum on the next frame.
+  // Reverse before the first scroll update. Only a fresh push should move us again.
   const stops = await page.evaluate(async () => {
     const wheel = (deltaY) => {
       window.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
@@ -522,9 +518,29 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
     const forward = wheel(120);
     const reverse = wheel(-120);
     await new Promise(requestAnimationFrame);
-    return [forward, reverse, wheel(-80)];
+    return [forward, reverse, wheel(-80), wheel(-8), wheel(-2), wheel(-3), wheel(-40)];
   });
-  assert.deepEqual(stops, [1048, 524, 524]);
+  assert.deepEqual(stops, [1048, 524, 524, 524, 524, 524, 0]);
+});
+
+test("short wheel gestures visit every project in both directions", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const last = await page.locator(".panel").count() - 1;
+  const step = async (direction, index) => {
+    await page.mouse.wheel(0, direction * 40);
+    await page.waitForFunction((i) => {
+      const panel = document.querySelectorAll(".panel")[i];
+      return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
+        document.querySelectorAll(".rail button")[i].hasAttribute("aria-current");
+    }, index);
+  };
+  for (let i = 1; i <= last; i++) await step(1, i);
+  // Scrolling beyond the last project must not trap the next upward gesture.
+  await page.mouse.wheel(0, 40);
+  for (let i = last - 1; i >= 0; i--) await step(-1, i);
 });
 
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
