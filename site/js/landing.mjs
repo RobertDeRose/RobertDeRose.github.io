@@ -104,20 +104,22 @@ function stepProject(event) {
   const now = performance.now();
   const current = Math.round(scrollPosition());
   if (arrival?.direction === direction && arrival.index === current) {
-    // A fading trackpad swipe can end with several tiny, uneven deltas.
-    // Steady mouse-wheel ticks must still advance once the project has landed.
     const continuous = now - arrival.time < WHEEL_GAP_MS;
-    const fading = delta < arrival.delta ||
-      (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && delta <= WHEEL_NOISE_PX);
+    // After a swipe slows, measure a new push from the smallest delta in its
+    // tail so a plateau or small rebound doesn't advance another project.
+    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
+    const noise = pixels && delta <= (arrival.tail ?? 0) + WHEEL_NOISE_PX;
+    const fading = continuous && (delta < arrival.delta || noise);
+    arrival.tail = fading && pixels ? Math.min(arrival.tail ?? delta, delta) : null;
     arrival.time = now;
     arrival.delta = delta;
-    if (position !== current || (continuous && fading)) return;
+    if (position !== current || fading) return;
   }
 
   const index = current + direction;
   if (!stops[index]) return;
   focusTarget = null;
-  arrival = { index, direction, time: now, delta };
+  arrival = { index, direction, time: now, delta, tail: null };
   // Move the document directly, even when reversing before the next scroll event.
   window.scrollTo({ top: story.offsetTop + stops[index].offsetTop, behavior: "instant" });
 }

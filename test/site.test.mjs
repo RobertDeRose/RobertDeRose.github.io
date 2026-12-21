@@ -518,9 +518,15 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
     const forward = wheel(120);
     const reverse = wheel(-120);
     await new Promise(requestAnimationFrame);
-    return [forward, reverse, wheel(-80), wheel(-8), wheel(-2), wheel(-3), wheel(-40)];
+    // The panel is already centered. A flat or slightly rising trackpad tail
+    // above the noise threshold must not take us back to About.
+    const momentum = [-80, -8, -6, -5, -6, -5, -5, -2, -3].map(wheel);
+    return { forward, reverse, momentum, fresh: wheel(-40) };
   });
-  assert.deepEqual(stops, [1048, 524, 524, 524, 524, 524, 0]);
+  assert.equal(stops.forward, 1048);
+  assert.equal(stops.reverse, 524);
+  assert.ok(stops.momentum.every((top) => top === 524));
+  assert.equal(stops.fresh, 0);
 });
 
 test("short wheel gestures visit every project in both directions", async (t) => {
