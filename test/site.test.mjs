@@ -529,6 +529,43 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
   assert.equal(stops.fresh, 0);
 });
 
+test("continuous pixel and line scrolling stop at one project until a new gesture", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+
+  for (const mode of ["pixel", "line"]) {
+    await page.goto(`http://site.test/index.html?mode=${mode}`);
+    const timer = await page.evaluate((mode) => {
+      const input = mode === "pixel"
+        ? { deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: 8 }
+        : { deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: 1 };
+      const tick = () => window.dispatchEvent(new WheelEvent("wheel", { ...input, cancelable: true }));
+      tick();
+      // Start the glide before advancing the clock, independent of native event timing.
+      window.dispatchEvent(new Event("scroll"));
+      return setInterval(tick, 16);
+    }, mode);
+    await page.clock.runFor(800);
+    await page.evaluate((timer) => clearInterval(timer), timer);
+    assert.equal(await page.evaluate(() => scrollY / innerHeight), 1, mode);
+    assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0, mode);
+
+    // A stronger pixel push works immediately. Line ticks resume after a gap.
+    if (mode === "line") await page.clock.runFor(150);
+    const next = await page.evaluate((mode) => {
+      const deltaMode = mode === "pixel" ? WheelEvent.DOM_DELTA_PIXEL : WheelEvent.DOM_DELTA_LINE;
+      window.dispatchEvent(new WheelEvent("wheel", {
+        deltaMode, deltaY: mode === "pixel" ? 40 : 1, cancelable: true,
+      }));
+      return scrollY / innerHeight;
+    }, mode);
+    assert.equal(next, 2, mode);
+  }
+});
+
 test("short wheel gestures visit every project in both directions", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

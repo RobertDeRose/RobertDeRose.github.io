@@ -81,9 +81,10 @@ opens the print dialog with the print stylesheet.
   Reduced motion skips the entrance. An empty list leaves just the introduction.
 - `site/index.html` holds the introduction. `site/css/` holds the stylesheets
   and `site/js/` holds browser behavior. On desktop, each vertical wheel or
-  trackpad gesture advances one project. The next scroll can advance as soon
-  as the text and hexagon settle. Fading momentum is ignored. You can reverse
-  direction or select a project mid-transition. Short or narrow screens and reduced
+  trackpad gesture advances one project. Steady or fading input stays on that
+  project. After it settles, pause briefly between gestures or swipe again
+  with more force to advance. You can reverse direction or select a project
+  mid-transition. Short or narrow screens and reduced
   motion use a vertical list. Turning on reduced motion restores the name,
   shows the finished portrait and stops both
   background animations. The portrait stays still if motion is enabled again.

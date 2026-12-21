@@ -100,26 +100,25 @@ function stepProject(event) {
 
   event.preventDefault();
   const direction = Math.sign(event.deltaY);
-  const delta = Math.abs(event.deltaY);
+  const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? Math.abs(event.deltaY) : null;
   const now = performance.now();
   const current = Math.round(scrollPosition());
   if (arrival?.direction === direction && arrival.index === current) {
-    const continuous = now - arrival.time < WHEEL_GAP_MS;
-    // After a swipe slows, measure a new push from the smallest delta in its
-    // tail so a plateau or small rebound doesn't advance another project.
-    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
-    const noise = pixels && delta <= (arrival.tail ?? 0) + WHEEL_NOISE_PX;
-    const fading = continuous && (delta < arrival.delta || noise);
-    arrival.tail = fading && pixels ? Math.min(arrival.tail ?? delta, delta) : null;
+    // Steady ticks belong to one gesture, even after the panel lands. Only
+    // pixel input can signal a new push without a pause between events.
+    const newPush = pixels !== null && arrival.minPixels !== null &&
+      pixels > arrival.minPixels + WHEEL_NOISE_PX;
+    const continuing = now - arrival.time < WHEEL_GAP_MS && !newPush;
     arrival.time = now;
-    arrival.delta = delta;
-    if (position !== current || fading) return;
+    arrival.minPixels = continuing && pixels !== null
+      ? Math.min(arrival.minPixels ?? pixels, pixels) : pixels;
+    if (position !== current || continuing) return;
   }
 
   const index = current + direction;
   if (!stops[index]) return;
   focusTarget = null;
-  arrival = { index, direction, time: now, delta, tail: null };
+  arrival = { index, direction, time: now, minPixels: pixels };
   // Move the document directly, even when reversing before the next scroll event.
   window.scrollTo({ top: story.offsetTop + stops[index].offsetTop, behavior: "instant" });
 }
