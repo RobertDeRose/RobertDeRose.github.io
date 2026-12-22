@@ -54,14 +54,20 @@ const jitter = (spread) => (Math.random() - .5) * spread;
 /** @param {!Array} list */
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
+/** Waits until an image has loaded or failed. Textures are painted only once. */
+const settled = (image) => image.complete || new Promise((resolve) => {
+  for (const type of ["load", "error"]) image.addEventListener(type, resolve, { once: true });
+});
+
 /**
  * Prepares the game while the name shakes. Rejects if the browser cannot run it.
  * @param {!Array<!Element>} letters Letters of the name.
  * @param {!Array<string>} colors Section colors.
+ * @param {function()} onLost Called when the graphics context is lost. The starter is useless then.
  * @return {!Promise<function(!AbortSignal): !Promise<void>>} Starts a game over the page and
  *     resolves once the player leaves. Aborting closes it immediately.
  */
-export async function load(letters, colors) {
+export async function load(letters, colors, onLost) {
   const font = getComputedStyle(letters[0]).fontFamily;
   const portrait = document.querySelector(".hex.me"), pictures = document.querySelectorAll(".comb button img");
   const names = Object.keys(POWERUPS);
@@ -69,8 +75,9 @@ export async function load(letters, colors) {
     const power = POWERUPS[project.powerup] ? project.powerup : names[i % names.length];
     return { ...project, picture: pictures[i], power, powerup: POWERUPS[power] };
   });
-  const view = await createScene(tiles, portrait.querySelector("img"), font,
-    { modules: MODULES, eye: -EYE_Y, ...MODULE }, PANIC);
+  const face = portrait.querySelector("img");
+  await Promise.all([face, ...pictures].map(settled));
+  const view = await createScene(tiles, face, font, { modules: MODULES, eye: -EYE_Y, ...MODULE }, PANIC, onLost);
   return (signal) => play(letters, colors, signal, view, tiles, portrait);
 }
 
@@ -219,7 +226,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (wave === 2 && !tiles.length) wave++;
     if (wave > 1) {
       help.hidden = true;
-      lives = Math.min(LIVES, lives + 1);
+      // The bonus only refills. Lives from power-ups stay.
+      if (lives < LIVES) lives++;
       showStatus();
     }
     if (wave === 1) {

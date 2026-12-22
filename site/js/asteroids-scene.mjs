@@ -98,18 +98,25 @@ function beamMaterial(color) {
 }
 
 /**
- * Prepares the renderer. Throws if WebGL is unavailable.
+ * Prepares the renderer. Rejects if WebGL is unavailable or its context is lost meanwhile.
  * @param {!Array<!Object>} projects Projects with their loaded "picture".
  * @param {!HTMLImageElement} portrait
  * @param {string} font Display font family.
  * @param {!Object} monolith Layout of the final boss.
  * @param {string} alarm Color of the arena while the boss lives.
+ * @param {function()} onLost Called when the context is lost.
  * @return {!Promise<!Object>}
  */
-export async function createScene(projects, portrait, font, monolith, alarm) {
+export async function createScene(projects, portrait, font, monolith, alarm, onLost) {
   const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   renderer.toneMapping = NeutralToneMapping;
   renderer.domElement.setAttribute("aria-hidden", "true");
+  const lost = new Promise((_, reject) => {
+    renderer.domElement.addEventListener("webglcontextlost", () => {
+      onLost();
+      reject(new Error("The WebGL context was lost"));
+    }, { once: true });
+  });
   const scene = new Scene();
   scene.background = new Color(BACKGROUND);
   const pmrem = new PMREMGenerator(renderer);
@@ -557,7 +564,8 @@ export async function createScene(projects, portrait, font, monolith, alarm) {
   // Compile shaders ahead of time, including one of each kind of rock.
   const samples = [rockMesh({ text: "A", color: "#fff" }), ...projects.slice(0, 1).map(rockMesh), rockMesh({ kind: "bug", color: "#fff" })];
   scene.add(...samples);
-  await renderer.compileAsync(scene, camera);
+  // Compiling never finishes on a lost context.
+  await Promise.race([renderer.compileAsync(scene, camera), lost]);
   scene.remove(...samples);
   return { canvas: renderer.domElement, resize, render, center };
 }

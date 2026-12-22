@@ -267,6 +267,17 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
 });
 
+/** Waits until the game has closed and the name is back in place. */
+function restored(page) {
+  return page.waitForFunction(() =>
+    !document.querySelector("dialog") &&
+    getComputedStyle(document.querySelector(".story")).opacity === "1" &&
+    [...document.querySelectorAll("h1 .ch")].every((letter) => {
+      const style = getComputedStyle(letter);
+      return new DOMMatrix(style.transform).isIdentity && style.opacity === "1";
+    }));
+}
+
 test("hovering the name starts a game that gives the page back", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
@@ -274,13 +285,6 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   await page.goto("http://site.test/index.html");
   page.setDefaultTimeout(30000);
   const name = page.locator(".intro h1"), game = page.locator("dialog.game");
-  const restored = () => page.waitForFunction(() =>
-    !document.querySelector("dialog") &&
-    getComputedStyle(document.querySelector(".story")).opacity === "1" &&
-    [...document.querySelectorAll("h1 .ch")].every((letter) => {
-      const style = getComputedStyle(letter);
-      return new DOMMatrix(style.transform).isIdentity && style.opacity === "1";
-    }));
 
   await name.hover();
   await game.waitFor();
@@ -302,13 +306,13 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   await page.locator(".boss").waitFor();
   await page.waitForFunction(() => document.querySelector(".log").textContent.includes("Kernel panic"));
   await page.keyboard.press("Escape");
-  await restored();
+  await restored(page);
 
   await page.mouse.move(0, 0);
   await name.hover();
   await game.waitFor();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await restored();
+  await restored(page);
 });
 
 test("the name settles if the game cannot load", async (t) => {
@@ -320,6 +324,62 @@ test("the name settles if the game cannot load", async (t) => {
   await page.locator(".intro h1").hover();
   await page.waitForSelector("h1 .ch.settle");
   assert.equal(await page.locator("dialog").count(), 0);
+});
+
+test("the game waits for the portrait", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  const image = Promise.withResolvers();
+  await page.route("**/img/robborg.webp", async (route) => {
+    await image.promise;
+    await route.fallback();
+  });
+  await page.goto("http://site.test/index.html", { waitUntil: "domcontentloaded" });
+  await page.locator(".intro h1").hover();
+  await page.waitForTimeout(5000);
+  assert.equal(await page.locator("dialog").count(), 0);
+  image.resolve();
+  await page.locator("dialog.game").waitFor();
+});
+
+test("losing the graphics context settles the name and the next hover starts afresh", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  // Shaders never finish compiling while "stuck" is set.
+  await page.addInitScript(() => {
+    globalThis.stuck = true;
+    const query = WebGL2RenderingContext.prototype.getProgramParameter;
+    WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {
+      globalThis.gl = this;
+      const COMPLETION_STATUS_KHR = 0x91B1;
+      if (name !== COMPLETION_STATUS_KHR || !globalThis.stuck) return query.call(this, program, name);
+      globalThis.compiling = true;
+      return false;
+    };
+  });
+  const lose = () => page.evaluate(() => globalThis.gl.getExtension("WEBGL_lose_context").loseContext());
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+
+  await name.hover();
+  await page.waitForFunction(() => globalThis.compiling);
+  await lose();
+  await page.waitForSelector("h1 .ch.settle");
+  assert.equal(await game.count(), 0);
+
+  await page.evaluate(() => { globalThis.stuck = false; });
+  for (let visit = 0; visit < 2; visit++) {
+    await page.mouse.move(0, 0);
+    await name.hover();
+    await game.waitFor();
+    assert.equal(await page.evaluate(() => document.querySelector(".game canvas").getContext("webgl2").isContextLost()), false);
+    await lose();
+    await restored(page);
+  }
 });
 
 test("reduced motion skips the portrait animation while the image is loading", async (t) => {

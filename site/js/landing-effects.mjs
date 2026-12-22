@@ -59,8 +59,10 @@ function hexPath(x, y, r) {
   }
   ctx.closePath();
 }
-let t = 0, covered = false;
+let t = 0, covered = false, queued = 0;
 function frame() {
+  // Restarting must not leave a second loop running.
+  cancelAnimationFrame(queued);
   if (covered) return;
   ctx.clearRect(0, 0, W, H);
   const shift = (pos * W / 3) % (cellW * 2);
@@ -81,7 +83,7 @@ function frame() {
     }
   }
   t++;
-  if (!reduced) requestAnimationFrame(frame);
+  if (!reduced) queued = requestAnimationFrame(frame);
 }
 
 /** @param {boolean} value Whether something hides the lattice, which pauses it. */
@@ -191,7 +193,7 @@ export function animateName(colors) {
     if (state !== "shaking") return;
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
-    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors)).then((start) => { play = start; }).catch(fail);
+    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors, discard)).then((start) => { play = start; }).catch(fail);
     if (k >= 1 && play) return launch();
     raf = requestAnimationFrame(shake);
   }
@@ -204,6 +206,10 @@ export function animateName(colors) {
       cover(false);
       if (state === "playing") reform();
     });
+  }
+  /** Forgets a game whose graphics context was lost, so the next one is built afresh. */
+  function discard() {
+    loading = play = null;
   }
   /** Settles the name if the game cannot load. The next hover tries again. */
   function fail() {
