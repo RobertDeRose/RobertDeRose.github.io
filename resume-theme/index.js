@@ -127,7 +127,7 @@ function header(b, details, rules) {
     <div class="photo"><span>${b.image ? `<img id="avatar" src="${esc(b.image)}" alt=""><img class="real" src="${esc(b.image)}" alt="${esc(b.name)}"><canvas id="hexface" aria-hidden="true"></canvas>` : `<b>${esc(initials(b.name))}</b>`}</span></div>
     <div class="id">
       <p class="label">${esc(b.label)}</p>
-      <h1>${esc(b.name)}</h1>
+      <h1>${esc(b.name).replace(/ (\p{L}) /u, ' <span class="initial">$1</span> ')}</h1>
       <nav class="contact">${contact.join("")}</nav>
     </div>
     <div class="actions">
