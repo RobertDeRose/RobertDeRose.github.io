@@ -43,11 +43,20 @@ projects.forEach((project, i) => {
 const panels = [...track.children];
 const last = panels.length - 1;
 const stops = [];
+// Wheel events closer together than this belong to one gesture.
 const WHEEL_GAP_MS = 120;
+// A pixel delta this far above the gesture's smallest is a new push, not fading trackpad momentum.
 const WHEEL_NOISE_PX = 4;
 let landed = 0;
 let focusTarget = null;
-let arrival = null;
+
+/**
+ * The wheel gesture that last moved the page.
+ * @typedef {{index: number, direction: number, time: number, minPixels: ?number}} WheelGesture
+ */
+
+/** @type {?WheelGesture} */
+let gesture = null;
 let target = 0, lead = 0, position = 0;
 let frame = 0, previousTime = 0;
 
@@ -68,7 +77,7 @@ function stacked() {
 
 /** @param {number} index Zero selects the introduction. */
 function goTo(index) {
-  arrival = null;
+  gesture = null;
   const panel = panels[index];
   if (stacked()) {
     panel.scrollIntoView({ behavior: motion.matches ? "instant" : "smooth" });
@@ -76,7 +85,7 @@ function goTo(index) {
     return;
   }
   focusTarget = index;
-  stops[index].scrollIntoView({ behavior: "smooth" });
+  scrollToStop(index, "smooth");
   if (!frame && target === index) render();
 }
 
@@ -91,8 +100,37 @@ function scrollPosition() {
 }
 
 /**
- * Advance one whole panel per gesture. Reversing direction is always allowed.
- * @param {!WheelEvent} event
+ * Records a wheel event on the current gesture and reports whether it continues
+ * that gesture. Steady ticks belong to one gesture, even after the panel lands.
+ * Only pixel input can signal a new push without a pause between events.
+ * @param {!WheelGesture} current Gesture to update.
+ * @param {?number} pixels Absolute pixel delta, or null for line and page input.
+ * @param {number} now Event time in milliseconds.
+ * @return {boolean} Whether the event continues the gesture.
+ */
+function continuesGesture(current, pixels, now) {
+  const newPush = pixels !== null && current.minPixels !== null &&
+    pixels > current.minPixels + WHEEL_NOISE_PX;
+  const continuing = now - current.time < WHEEL_GAP_MS && !newPush;
+  current.time = now;
+  current.minPixels = continuing && pixels !== null
+    ? Math.min(current.minPixels ?? pixels, pixels) : pixels;
+  return continuing;
+}
+
+/**
+ * Scrolls the document to a panel's navigation stop.
+ * @param {number} index Panel index. Zero selects the introduction.
+ * @param {string} behavior Scroll behavior: "smooth" or "instant".
+ */
+function scrollToStop(index, behavior) {
+  window.scrollTo({ top: story.offsetTop + stops[index].offsetTop, behavior });
+}
+
+/**
+ * Advances one whole panel per wheel gesture. Reversing direction is always
+ * allowed. More input in the same direction waits for a pause or a new push.
+ * @param {!WheelEvent} event Wheel event on the window.
  */
 function stepProject(event) {
   if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.metaKey ||
@@ -103,24 +141,15 @@ function stepProject(event) {
   const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? Math.abs(event.deltaY) : null;
   const now = performance.now();
   const current = Math.round(scrollPosition());
-  if (arrival?.direction === direction && arrival.index === current) {
-    // Steady ticks belong to one gesture, even after the panel lands. Only
-    // pixel input can signal a new push without a pause between events.
-    const newPush = pixels !== null && arrival.minPixels !== null &&
-      pixels > arrival.minPixels + WHEEL_NOISE_PX;
-    const continuing = now - arrival.time < WHEEL_GAP_MS && !newPush;
-    arrival.time = now;
-    arrival.minPixels = continuing && pixels !== null
-      ? Math.min(arrival.minPixels ?? pixels, pixels) : pixels;
-    if (position !== current || continuing) return;
-  }
+  if (gesture?.direction === direction && gesture.index === current &&
+      (continuesGesture(gesture, pixels, now) || position !== current)) return;
 
   const index = current + direction;
   if (!stops[index]) return;
   focusTarget = null;
-  arrival = { index, direction, time: now, minPixels: pixels };
+  gesture = { index, direction, time: now, minPixels: pixels };
   // Move the document directly, even when reversing before the next scroll event.
-  window.scrollTo({ top: story.offsetTop + stops[index].offsetTop, behavior: "instant" });
+  scrollToStop(index, "instant");
 }
 
 /**
@@ -146,8 +175,8 @@ function glide(now) {
 function update(event) {
   const progress = stacked() ? null : scrollPosition();
   // Preserve the glide across resizes that keep the wheel destination.
-  if (arrival && progress !== arrival.index) arrival = null;
-  const snap = event?.type !== "scroll" && !arrival;
+  if (gesture && progress !== gesture.index) gesture = null;
+  const snap = event?.type !== "scroll" && !gesture;
   if (snap) {
     cancelAnimationFrame(frame);
     frame = 0;

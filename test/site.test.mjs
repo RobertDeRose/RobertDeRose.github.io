@@ -77,6 +77,22 @@ async function openSite(t, dist) {
   return page;
 }
 
+/**
+ * Waits until a panel is centered, active and at rest.
+ * @param {!Object} page Chrome page.
+ * @param {number} index Panel index. Zero is the introduction.
+ * @return {!Promise<void>}
+ */
+async function centered(page, index) {
+  await page.waitForFunction((i) => {
+    const panel = document.querySelectorAll(".panel")[i];
+    const art = panel.querySelector(".art");
+    return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
+      document.querySelectorAll(".rail button")[i].hasAttribute("aria-current") &&
+      (!art || new DOMMatrix(getComputedStyle(art).transform).isIdentity);
+  }, index);
+}
+
 test("each highlight renders once in the right group, including edits", () => {
   const resume = JSON.parse(readFileSync("resume.json", "utf8"));
   const job = resume.work[0];
@@ -486,28 +502,25 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
   const page = await openSite(t, dist);
   await page.setViewportSize({ width: 865, height: 524 });
   await page.goto("http://site.test/index.html");
-  const centered = (index) => page.waitForFunction((i) => {
-    const panel = document.querySelectorAll(".panel")[i];
-    const art = panel.querySelector(".art");
-    return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
-      new DOMMatrix(getComputedStyle(art).transform).isIdentity;
-  }, index);
-
   await page.mouse.wheel(0, 40);
-  await centered(1);
-  // A fresh gesture works immediately after landing, even across a resize.
+  await centered(page, 1);
+  // Resizing at rest keeps the project, and a fresh gesture still works afterward.
   await page.setViewportSize({ width: 885, height: 524 });
   assert.equal(await page.evaluate(() => scrollY), 524);
   assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0);
+  await page.mouse.wheel(0, 40);
+  await centered(page, 2);
+  await page.mouse.wheel(0, -40);
+  await centered(page, 1);
 
   await page.mouse.wheel(0, 2400);
   // Resizing during a glide keeps its destination.
   await page.waitForFunction(() =>
     document.querySelectorAll(".panel")[1].getBoundingClientRect().left < 0);
   await page.setViewportSize({ width: 865, height: 524 });
-  await centered(2);
+  await centered(page, 2);
   await page.mouse.wheel(0, -120);
-  await centered(1);
+  await centered(page, 1);
 
   // Reverse before the first scroll update. Only a fresh push should move us again.
   const stops = await page.evaluate(async () => {
@@ -537,7 +550,7 @@ test("continuous pixel and line scrolling stop at one project until a new gestur
   await page.clock.pauseAt(60_000);
 
   for (const mode of ["pixel", "line"]) {
-    await page.goto(`http://site.test/index.html?mode=${mode}`);
+    await page.goto("http://site.test/index.html");
     const timer = await page.evaluate((mode) => {
       const input = mode === "pixel"
         ? { deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: 8 }
@@ -574,11 +587,7 @@ test("short wheel gestures visit every project in both directions", async (t) =>
   const last = await page.locator(".panel").count() - 1;
   const step = async (direction, index) => {
     await page.mouse.wheel(0, direction * 40);
-    await page.waitForFunction((i) => {
-      const panel = document.querySelectorAll(".panel")[i];
-      return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
-        document.querySelectorAll(".rail button")[i].hasAttribute("aria-current");
-    }, index);
+    await centered(page, index);
   };
   for (let i = 1; i <= last; i++) await step(1, i);
   // Scrolling beyond the last project must not trap the next upward gesture.
