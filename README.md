@@ -85,10 +85,27 @@ opens the print dialog with the print stylesheet.
   project. After it settles, pause briefly between gestures or swipe again with
   more force to advance. You can reverse direction or select a project
   mid-transition. Short or narrow screens and reduced motion use a vertical
-  list. Turning on reduced motion restores the name, shows the finished
+  list. Turning on reduced motion closes the game, restores the name, shows the finished
   portrait and stops both background animations. The portrait stays still if
   motion is enabled again. The résumé stacks its main sections in print, with
   two project columns and three skill columns.
+- Hovering the homepage name for three seconds starts a 3D game of Asteroids.
+  The portrait is the ship and fires laser pulses from its eye. The letters are
+  the first wave. In the second they line up and dive at the ship while the
+  project tiles fly in. The boss is the Monolith, a black slab with HAL's eye at
+  the top. Breaking half of its modules exposes the eye, while bugs crawl out and
+  the arena has a kernel panic. Press ↑ ↑ ↓ ↓ ← → ← → B A during the game to skip
+  to the boss. Every wave releases project titles as power-ups. Set `powerup` in
+  `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
+  `multi` (triple laser) or `shield`. Projects without one take turns. Esc or
+  the Exit button returns to the page. Reduced motion leaves the name still, and
+  the name settles if the browser cannot run WebGL.
+- `site/js/asteroids.mjs` holds the game rules and `site/js/asteroids-scene.mjs`
+  draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
+  The build extracts the letter outlines from the Anton font and bundles
+  everything into `dist/js/asteroids.mjs`, which the browser downloads only while
+  the name is shaking. Slow devices drop to a lower
+  resolution, then lose the glow.
 - `resume-theme/print.js` defines paper geometry and scaling.
   `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
   the stamping font paired with the printed contact font when changing typography.

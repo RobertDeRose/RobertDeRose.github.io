@@ -59,7 +59,11 @@ async function links(path) {
  * @return {!Promise<!Object>} Chrome page.
  */
 async function openSite(t, dist) {
-  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || "chrome",
+    // Lets the game run on machines without a GPU.
+    args: ["--enable-unsafe-swiftshader"],
+  });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
   page.setDefaultTimeout(10000);
@@ -247,9 +251,9 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.goto("http://site.test/index.html");
   const name = page.locator(".intro h1");
   await name.hover();
-  // Wait until the letters have flown beyond the initial shake.
+  // Wait until the letters move further than the initial shake.
   await page.waitForFunction(() => [...document.querySelectorAll("h1 .ch")].some((letter) =>
-    Math.abs(new DOMMatrix(getComputedStyle(letter).transform).m42) > 12));
+    Math.abs(new DOMMatrix(getComputedStyle(letter).transform).m42) > 2));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.querySelector(".panel[inert]"));
   assert.ok(await name.locator(".ch").evaluateAll((letters) => letters.every((letter) => {
@@ -261,6 +265,61 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await name.hover();
   await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
+});
+
+test("hovering the name starts a game that gives the page back", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  page.setDefaultTimeout(30000);
+  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+  const restored = () => page.waitForFunction(() =>
+    !document.querySelector("dialog") &&
+    getComputedStyle(document.querySelector(".story")).opacity === "1" &&
+    [...document.querySelectorAll("h1 .ch")].every((letter) => {
+      const style = getComputedStyle(letter);
+      return new DOMMatrix(style.transform).isIdentity && style.opacity === "1";
+    }));
+
+  await name.hover();
+  await game.waitFor();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".story")).visibility === "hidden");
+  await page.keyboard.press("PageDown");
+  await page.mouse.wheel(0, 200);
+  // Spin and shoot until something breaks.
+  await page.keyboard.down("Space");
+  await page.keyboard.down("ArrowLeft");
+  await page.waitForFunction(() => document.querySelector(".score").textContent !== "0");
+  await page.keyboard.up("ArrowLeft");
+  await page.keyboard.up("Space");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  // The cheat code skips to the final boss.
+  assert.ok(await page.locator(".boss").isHidden());
+  for (const key of ["Up", "Up", "Down", "Down", "Left", "Right", "Left", "Right"]) await page.keyboard.press(`Arrow${key}`);
+  await page.keyboard.press("b");
+  await page.keyboard.press("a");
+  await page.locator(".boss").waitFor();
+  await page.waitForFunction(() => document.querySelector(".log").textContent.includes("Kernel panic"));
+  await page.keyboard.press("Escape");
+  await restored();
+
+  await page.mouse.move(0, 0);
+  await name.hover();
+  await game.waitFor();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await restored();
+});
+
+test("the name settles if the game cannot load", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.route("**/asteroids.mjs", (route) => route.abort());
+  await page.goto("http://site.test/index.html");
+  await page.locator(".intro h1").hover();
+  await page.waitForSelector("h1 .ch.settle");
+  assert.equal(await page.locator("dialog").count(), 0);
 });
 
 test("reduced motion skips the portrait animation while the image is loading", async (t) => {

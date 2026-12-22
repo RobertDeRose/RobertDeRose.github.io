@@ -59,8 +59,9 @@ function hexPath(x, y, r) {
   }
   ctx.closePath();
 }
-let t = 0;
+let t = 0, covered = false;
 function frame() {
+  if (covered) return;
   ctx.clearRect(0, 0, W, H);
   const shift = (pos * W / 3) % (cellW * 2);
   for (const r of ripples) r.t += 7 * r.s;
@@ -81,6 +82,13 @@ function frame() {
   }
   t++;
   if (!reduced) requestAnimationFrame(frame);
+}
+
+/** @param {boolean} value Whether something hides the lattice, which pauses it. */
+function cover(value) {
+  const resume = covered && !value;
+  covered = value;
+  if (resume) frame();
 }
 
 motion.addEventListener("change", (event) => {
@@ -143,8 +151,8 @@ export function assembleTiles(comb) {
   Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
 }
 
-// Hovering the name shakes its letters harder and harder; after three seconds
-// they blow apart, the lattice ripples in every project color, and they return.
+// Hovering the name shakes its letters harder and harder; after three seconds they
+// blow apart into a game of Asteroids. They return when the player leaves.
 /** @param {!Array<string>} colors */
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
@@ -161,11 +169,13 @@ export function animateName(colors) {
   }
   const FUSE = 3000;
   let state = "idle", start = 0, raf = 0;
+  let loading = null, play = null, session = null;
   const timers = [];
 
   /** @param {boolean} transition Whether to ease the letters back into place. */
   function reset(transition) {
     state = "idle";
+    session?.abort();
     cancelAnimationFrame(raf);
     for (const timer of timers) clearTimeout(timer);
     timers.length = 0;
@@ -181,30 +191,26 @@ export function animateName(colors) {
     if (state !== "shaking") return;
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
-    if (k >= 1) return explode();
+    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors)).then((start) => { play = start; }).catch(fail);
+    if (k >= 1 && play) return launch();
     raf = requestAnimationFrame(shake);
   }
-  function explode() {
-    state = "exploding";
-    const hr = h1.getBoundingClientRect(), cx = hr.left + hr.width / 2, cy = hr.top + hr.height / 2;
-    colors.forEach((c, i) => {
-      timers.push(setTimeout(() => ripple(cx, cy, c, 1.6 - i * .12), i * 90));
+  function launch() {
+    state = "playing";
+    session = new AbortController();
+    const game = play(session.signal);
+    cover(true);
+    game.then(() => {
+      cover(false);
+      if (state === "playing") reform();
     });
-    const parts = chars.map(c => {
-      const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, d = Math.hypot(dx, dy) || 1;
-      const sp = 14 + Math.random() * 16;
-      c.classList.remove("settle");
-      return { c, x: 0, y: 0, vx: dx / d * sp + (Math.random() - .5) * 8, vy: dy / d * sp - 10 - Math.random() * 10, r: 0, vr: (Math.random() - .5) * 40 };
-    });
-    let last = performance.now();
-    (function fly(/** number */ now) {
-      const dt = Math.min(2, (now - last) / 16.7); last = now;
-      for (const p of parts) {
-        p.vy += .9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
-        p.c.style.transform = `translate(${p.x}px,${p.y}px) rotate(${p.r}deg)`;
-      }
-      if (parts.some(p => p.y < innerHeight * 1.2)) raf = requestAnimationFrame(fly); else reform();
-    })(last);
+  }
+  /** Settles the name if the game cannot load. The next hover tries again. */
+  function fail() {
+    loading = null;
+    if (state !== "shaking") return;
+    reset(true);
+    state = "spent";
   }
   function reform() {
     chars.forEach((c, i) => {
@@ -224,7 +230,7 @@ export function animateName(colors) {
     if (event.matches) reset(false);
   });
   h1.addEventListener("pointerenter", () => {
-    if (reduced || state !== "idle") return;
+    if (!ctx || reduced || state !== "idle") return;
     state = "shaking"; start = performance.now();
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);

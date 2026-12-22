@@ -1,4 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fontkit from "@pdf-lib/fontkit";
+import { build } from "esbuild";
 import { render } from "jsonresume-theme-hexways";
 import { printResume, stampLocal } from "./resume-pdf.mjs";
 
@@ -45,6 +47,22 @@ for (const [key, value] of Object.entries(contact)) {
 writeFileSync("dist/resume.pdf", pdf);
 writeFileSync("dist/resume-pdf.json", JSON.stringify(layout));
 console.log(`dist/resume.pdf: ${layout.slots.length} contact slot(s) reserved`);
+
+// The hidden game extrudes the name's letters, so it needs their outlines, centered and two units tall.
+const font = fontkit.create(readFileSync("site/fonts/Anton-Regular.woff2")), half = font.capHeight / 2;
+const outlines = Object.fromEntries([...new Set(resume.basics.name.toUpperCase().replace(/\s/g, ""))].map((letter) => {
+  const { path } = font.glyphForCodePoint(letter.codePointAt(0));
+  const middle = (path.bbox.minX + path.bbox.maxX) / 2;
+  return [letter, path.commands.map(({ command, args }) =>
+    [command, ...args.map((v, i) => Number(((v - (i % 2 ? half : middle)) / half).toFixed(4)))])];
+}));
+writeFileSync("dist/js/glyphs.mjs", `export default ${JSON.stringify(outlines)};
+export const capHeight = ${font.capHeight / font.unitsPerEm};\n`);
+await build({
+  entryPoints: ["dist/js/asteroids.mjs"], outfile: "dist/js/asteroids.mjs", allowOverwrite: true,
+  bundle: true, minify: true, format: "esm", target: "es2022", logLevel: "warning",
+});
+for (const inlined of ["asteroids-scene", "asteroids-meshes", "glyphs"]) rmSync(`dist/js/${inlined}.mjs`);
 
 if (privatePdf) {
   const finished = await stampLocal(pdf, layout, contact);
