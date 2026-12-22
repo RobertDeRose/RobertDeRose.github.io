@@ -349,16 +349,19 @@ test("losing the graphics context settles the name and the next hover starts afr
   build(false);
   const page = await openSite(t, dist);
   page.setDefaultTimeout(30000);
-  // Shaders never finish compiling while "stuck" is set.
+  // Shaders never finish compiling while "stuck" is set. Not every browser has the extension that reports it.
   await page.addInitScript(() => {
     globalThis.stuck = true;
-    const query = WebGL2RenderingContext.prototype.getProgramParameter;
-    WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {
+    const COMPLETION_STATUS_KHR = 0x91B1, context = WebGL2RenderingContext.prototype;
+    const { getExtension, getProgramParameter } = context;
+    context.getExtension = function (name) {
+      return name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR } : getExtension.call(this, name);
+    };
+    context.getProgramParameter = function (program, name) {
       globalThis.gl = this;
-      const COMPLETION_STATUS_KHR = 0x91B1;
-      if (name !== COMPLETION_STATUS_KHR || !globalThis.stuck) return query.call(this, program, name);
+      if (name !== COMPLETION_STATUS_KHR) return getProgramParameter.call(this, program, name);
       globalThis.compiling = true;
-      return false;
+      return !globalThis.stuck;
     };
   });
   const lose = () => page.evaluate(() => globalThis.gl.getExtension("WEBGL_lose_context").loseContext());
