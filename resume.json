@@ -1,10 +1,10 @@
 {
   "basics": {
     "name": "Robert A DeRose",
-    "label": "Platform Engineering | Distributed Systems & IoT",
+    "label": "Backend & Platform Engineering | Distributed Systems & Infrastructure",
     "image": "img/avatar.webp",
     "url": "https://imrad.dev",
-    "summary": "I lead engineering for SFERO, an RFID loss prevention system deployed in stores worldwide. Teams in three offices use the CI/CD standard I established to release software from more than 30 repositories.\n\nMy systems modernization work spans embedded Linux and backend services, from device messaging to database migrations for SQL Server and MySQL. My DevSecOps work includes reproducible builds and mutual TLS across a fleet of connected devices.",
+    "summary": "I build Python services and distributed systems. Since 2023, I've led engineering for SFERO, Checkpoint's RFID loss prevention system deployed in stores worldwide. I established release standards used across 30+ repositories in three offices and built a CI/CD platform that made builds reproducible and 10× faster.\n\nI've been shipping software since 2010, from fault-tolerant telecom systems at Mitel to Linode's OAuth platform. At Edmunds GovTech, I designed a migration engine for MySQL, SQL Server and Actian Zen that let government customers upgrade across multiple major releases in a single step.",
     "profiles": [
       {
         "network": "LinkedIn",
@@ -30,7 +30,7 @@
         "Made builds reproducible and 10× faster by running each GitHub Actions job on a fresh self-hosted runner",
         "Cut APT publishing time from hours to under a minute with filesystem watchers and a cached package index",
         "Built Copier templates for CI/CD, packaging and UI development, including the REST service template behind Readfinity Core",
-        "Introduced spec-driven development with Claude Code, Codex and Beads. Required code review helped the team expand its use of coding agents from individual tasks to whole projects",
+        "Developed a documentation-driven workflow in which engineers review intended behavior and AI agents implement changes from the same documentation users receive",
         "Replaced a roughly 64,000-line DDS messaging prototype in about two weeks using Zenoh and an MQTT bridge. Added mutual TLS (mTLS), per-application leader election and a React operator console",
         "Led development of the Python service that provisions, monitors and updates RFID and EAS readers. Added three hardware families and over-the-air firmware updates over MQTT",
         "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
@@ -142,6 +142,18 @@
         "Python"
       ],
       "color": "#4aa3ec"
+    },
+    {
+      "name": "dStack",
+      "url": "https://github.com/RobertDeRose/dstack",
+      "startDate": "2026-07",
+      "description": "Built a Python CLI to coordinate AI coding agents in AtomixOS and Nixstasis, from human-approved plans through documentation checks and feature reviews.",
+      "keywords": [
+        "Python",
+        "Beads",
+        "Git"
+      ],
+      "color": "#f4ba55"
     },
     {
       "name": "container-krun-runtime",
@@ -318,12 +330,13 @@
       ]
     },
     {
-      "name": "Agentic development",
+      "name": "AI-Assisted Development",
       "keywords": [
-        "Anthropic and OpenAI models (Claude Code, Codex)",
+        "Claude Code",
+        "Codex",
         "OpenCode",
-        "local models",
-        "spec-driven development",
+        "Local language models",
+        "Documentation-Driven Development",
         "Beads"
       ]
     }

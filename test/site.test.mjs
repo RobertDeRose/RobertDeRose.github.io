@@ -77,6 +77,22 @@ async function openSite(t, dist) {
   return page;
 }
 
+/**
+ * Waits until a panel is centered, active and at rest.
+ * @param {!Object} page Chrome page.
+ * @param {number} index Panel index. Zero is the introduction.
+ * @return {!Promise<void>}
+ */
+async function centered(page, index) {
+  await page.waitForFunction((i) => {
+    const panel = document.querySelectorAll(".panel")[i];
+    const art = panel.querySelector(".art");
+    return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
+      document.querySelectorAll(".rail button")[i].hasAttribute("aria-current") &&
+      (!art || new DOMMatrix(getComputedStyle(art).transform).isIdentity);
+  }, index);
+}
+
 test("each highlight renders once in the right group, including edits", () => {
   const resume = JSON.parse(readFileSync("resume.json", "utf8"));
   const job = resume.work[0];
@@ -486,34 +502,27 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
   const page = await openSite(t, dist);
   await page.setViewportSize({ width: 865, height: 524 });
   await page.goto("http://site.test/index.html");
-  const centered = (index) => page.waitForFunction((i) => {
-    const panel = document.querySelectorAll(".panel")[i];
-    const art = panel.querySelector(".art");
-    return !panel.inert && Math.abs(panel.getBoundingClientRect().left) < .01 &&
-      new DOMMatrix(getComputedStyle(art).transform).isIdentity;
-  }, index);
-
   await page.mouse.wheel(0, 40);
-  await centered(1);
-  // Resizing at rest must not let late momentum start another slide.
+  await centered(page, 1);
+  // Resizing at rest keeps the project, and a fresh gesture still works afterward.
   await page.setViewportSize({ width: 885, height: 524 });
-  await page.waitForTimeout(300);
-  await page.mouse.wheel(0, 120);
-  await page.waitForTimeout(450);
   assert.equal(await page.evaluate(() => scrollY), 524);
   assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0);
+  await page.mouse.wheel(0, 40);
+  await centered(page, 2);
+  await page.mouse.wheel(0, -40);
+  await centered(page, 1);
 
   await page.mouse.wheel(0, 2400);
-  // A resize during the glide must still leave a pause once the project lands.
+  // Resizing during a glide keeps its destination.
   await page.waitForFunction(() =>
     document.querySelectorAll(".panel")[1].getBoundingClientRect().left < 0);
   await page.setViewportSize({ width: 865, height: 524 });
-  await centered(2);
-  await page.mouse.wheel(0, 120);
+  await centered(page, 2);
   await page.mouse.wheel(0, -120);
-  await centered(1);
+  await centered(page, 1);
 
-  // Reverse before the first scroll update, then deliver more momentum on the next frame.
+  // Reverse before the first scroll update. Only a fresh push should move us again.
   const stops = await page.evaluate(async () => {
     const wheel = (deltaY) => {
       window.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
@@ -522,9 +531,68 @@ test("each wheel gesture centers one whole project and leaves it at rest", async
     const forward = wheel(120);
     const reverse = wheel(-120);
     await new Promise(requestAnimationFrame);
-    return [forward, reverse, wheel(-80)];
+    // The panel is already centered. A flat or slightly rising trackpad tail
+    // above the noise threshold must not take us back to About.
+    const momentum = [-80, -8, -6, -5, -6, -5, -5, -2, -3].map(wheel);
+    return { forward, reverse, momentum, fresh: wheel(-40) };
   });
-  assert.deepEqual(stops, [1048, 524, 524]);
+  assert.equal(stops.forward, 1048);
+  assert.equal(stops.reverse, 524);
+  assert.ok(stops.momentum.every((top) => top === 524));
+  assert.equal(stops.fresh, 0);
+});
+
+test("continuous pixel and line scrolling stop at one project until a new gesture", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+
+  for (const mode of ["pixel", "line"]) {
+    await page.goto("http://site.test/index.html");
+    const timer = await page.evaluate((mode) => {
+      const input = mode === "pixel"
+        ? { deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: 8 }
+        : { deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: 1 };
+      const tick = () => window.dispatchEvent(new WheelEvent("wheel", { ...input, cancelable: true }));
+      tick();
+      // Start the glide before advancing the clock, independent of native event timing.
+      window.dispatchEvent(new Event("scroll"));
+      return setInterval(tick, 16);
+    }, mode);
+    await page.clock.runFor(800);
+    await page.evaluate((timer) => clearInterval(timer), timer);
+    assert.equal(await page.evaluate(() => scrollY / innerHeight), 1, mode);
+    assert.equal((await page.locator(".panel").nth(1).boundingBox()).x, 0, mode);
+
+    // A stronger pixel push works immediately. Line ticks resume after a gap.
+    if (mode === "line") await page.clock.runFor(150);
+    const next = await page.evaluate((mode) => {
+      const deltaMode = mode === "pixel" ? WheelEvent.DOM_DELTA_PIXEL : WheelEvent.DOM_DELTA_LINE;
+      window.dispatchEvent(new WheelEvent("wheel", {
+        deltaMode, deltaY: mode === "pixel" ? 40 : 1, cancelable: true,
+      }));
+      return scrollY / innerHeight;
+    }, mode);
+    assert.equal(next, 2, mode);
+  }
+});
+
+test("short wheel gestures visit every project in both directions", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.goto("http://site.test/index.html");
+  const last = await page.locator(".panel").count() - 1;
+  const step = async (direction, index) => {
+    await page.mouse.wheel(0, direction * 40);
+    await centered(page, index);
+  };
+  for (let i = 1; i <= last; i++) await step(1, i);
+  // Scrolling beyond the last project must not trap the next upward gesture.
+  await page.mouse.wheel(0, 40);
+  for (let i = last - 1; i >= 0; i--) await step(-1, i);
 });
 
 test("direct scrolling transfers focus only from the outgoing panel", async (t) => {
