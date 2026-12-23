@@ -1,21 +1,21 @@
 // The game's sound effects and music. Everything is synthesized except the last words, a short
 // clip from a film. Browsers keep a page silent until the first click, tap or key press.
 
-const VOLUME = .62, MUSIC = .44, EFFECTS_VOLUME = 1.15;
+const VOLUME = .62, MUSIC = .48, EFFECTS_VOLUME = .9;
 // Seconds that music is scheduled ahead, so that a slow frame leaves no gap.
 const AHEAD = .3;
-// Techno in bars of sixteenth notes. Chords are MIDI notes and change with every bar. The acid line
-// counts semitones from the root, and null is a rest. In patterns x is loud, o softer and - faint.
+// Songs loop over four bars of sixteenth notes. Notes are MIDI numbers, and zero is a rest.
+// The lead has eighth notes.
+const HARMONY = { bass: [33, 29, 36, 31], chords: [[57, 60, 64], [57, 60, 65], [55, 60, 64], [55, 59, 62]] };
 const SONGS = {
-  letters: { tempo: 126, chords: [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]], roots: [33, 33, 29, 31], drive: 2, build: true,
-    acid: [0, null, 12, 0, null, 0, 3, null, 0, null, 12, 10, null, 7, 0, 3], stab: "x..x..x...x..x..", hat: "o-x-o-x-o-x-o-xo" },
-  dive: { tempo: 134, chords: [[57, 60, 64], [53, 57, 60], [57, 60, 64], [55, 59, 62]], roots: [33, 29, 33, 31], drive: 3,
-    acid: [0, 0, 12, 0, 3, 0, 12, 10, 0, 0, 15, 12, 0, 7, 10, 12], stab: "x..x..x..x..x.x.", hat: "o-xoo-xoo-xoo-xx" },
-  boss: { intro: fanfare, tempo: 144, chords: [[52, 55, 59], [52, 55, 59], [53, 57, 60], [51, 54, 57]], roots: [28, 28, 29, 27], drive: 7,
-    acid: [0, 0, 1, 0, 12, 0, 0, 1, 0, 13, 12, 0, 6, 0, 1, 0], stab: "x.....x..x......", hat: "ooxoooxoooxoooxx" },
-  won: { intro: daisy, tempo: 0, echo: .42 },
+  letters: { ...HARMONY, tempo: 108, pulse: "x..x..x.x..x..x.", kick: "x.......x.......", snare: "............x...", hat: "..x...x...x...x." },
+  dive: { ...HARMONY, tempo: 128, pulse: "x.xxx.xxx.xxx.xx", kick: "x...x...x...x...", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.xx",
+    lead: [76, 0, 72, 74, 76, 0, 81, 0, 77, 0, 76, 74, 72, 0, 69, 0, 76, 0, 79, 0, 76, 74, 72, 0, 74, 0, 71, 0, 74, 0, 79, 0] },
+  boss: { intro: fanfare, bass: [28, 28, 29, 26], chords: [[52, 55, 59], [52, 55, 59], [53, 57, 60], [50, 53, 57]], tempo: 138,
+    pulse: "xxxxxxxxxxxxxxxx", kick: "x..x..x.x..x..x.", snare: "....x.......x..x", hat: "x.x.x.x.x.x.x.x.",
+    lead: [64, 0, 0, 65, 0, 0, 64, 0, 0, 0, 0, 0, 62, 0, 64, 0, 65, 0, 0, 64, 0, 0, 62, 0, 0, 0, 0, 0, 59, 0, 62, 0] },
+  won: { intro: daisy },
 };
-const LOUDNESS = { x: 1, o: .5, "-": .22 };
 // "Game over, man! Game over!" from Aliens (1986).
 const LAST_WORDS = new URL("../audio/game-over.mp3", import.meta.url);
 
@@ -90,14 +90,7 @@ function noise(out, at, sound) {
   source.stop(end);
 }
 
-/** Plays a chord on a wall of detuned saws. */
-function saws(out, at, notes, sound) {
-  for (const note of notes) {
-    for (const detune of [-14, -5, 6, 13]) tone(out, at, { type: "sawtooth", from: pitch(note), detune, ...sound });
-  }
-}
-
-/** A techno kick: a click, a fast drop in pitch and a distorted tail. */
+/** A heavy drum: a click, a fast drop in pitch and a distorted tail. */
 function kick(out, at, { gain, drive, time = .3 }) {
   const { context } = out, source = context.createOscillator(), level = context.createGain();
   source.frequency.setValueAtTime(260, at);
@@ -110,102 +103,41 @@ function kick(out, at, { gain, drive, time = .3 }) {
   noise(out, at, { filter: "highpass", cutoff: 3500, gain: gain * .35, time: .012 });
 }
 
-/** @param {!Object} rig The channels of a song: drums, synths that duck under the kick, room and echo. */
-function crash(rig, at) {
-  noise(rig.drums, at, { filter: "highpass", cutoff: 5200, gain: .2, time: 1.3 });
-  noise(rig.room, at, { cutoff: 3000, cutoffTo: 200, gain: .3, time: .5 });
-  tone(rig.drums, at, { from: 110, to: 28, gain: .5, time: .9 });
+/** Plays a chord on three slightly detuned saws per note. */
+function brass(out, at, notes, hold, gain) {
+  for (const note of notes) {
+    for (const detune of [-9, 0, 8]) tone(out, at, { type: "sawtooth", from: pitch(note), detune, cutoff: 1900, gain, attack: .05, hold, time: .35 });
+  }
 }
 
-/** The sunrise from Strauss's "Also sprach Zarathustra" (1896), on a wall of synths. @return {number} When it ends. */
-function fanfare(rig, at) {
-  const hit = (/** number */ wait, /** !Array<number> */ notes, /** number */ hold, /** number */ gain) => {
-    for (const [out, level] of [[rig.synths, gain], [rig.room, gain * .5]]) {
-      saws(out, at + wait, notes, { cutoff: 700, cutoffTo: 4200, q: 1.5, gain: level, attack: .03, hold, time: .3 });
-    }
-  };
-  for (const detune of [-8, 8]) tone(rig.synths, at, { type: "sawtooth", from: pitch(28), detune, cutoff: 90, cutoffTo: 500, drive: 3, gain: .16, attack: .5, hold: 4.2, time: .5 });
-  hit(.3, [60, 48], .55, .055);
-  hit(1.2, [67, 55], .55, .055);
-  hit(2.1, [72, 60], .7, .06);
-  hit(3.15, [60, 64, 67, 72, 76], .02, .032);
-  hit(3.4, [60, 63, 67, 72, 75], 1.4, .032);
-  for (let i = 0; i < 8; i++) kick(rig.drums, at + 3.7 + i * .2, { gain: .3 + i * .03, drive: 4, time: .16 });
-  noise(rig.synths, at + 3.2, { filter: "bandpass", cutoff: 400, cutoffTo: 9000, q: 1.4, gain: .3, attack: 2.1, time: .06 });
+/** The sunrise from Strauss's "Also sprach Zarathustra" (1896). @return {number} When it ends. */
+function fanfare(out, at) {
+  tone(out, at, { type: "sawtooth", from: pitch(24), cutoff: 260, gain: .22, attack: .4, hold: 4.6, time: .8 });
+  brass(out, at + .3, [60], .55, .16);
+  brass(out, at + 1.2, [67], .55, .16);
+  brass(out, at + 2.1, [72, 60], .7, .12);
+  brass(out, at + 3.15, [60, 64, 67, 72, 76], .02, .09);
+  brass(out, at + 3.4, [60, 63, 67, 72, 75], 1.3, .09);
+  for (let i = 0; i < 8; i++) {
+    tone(out, at + 3.7 + i * .2, { from: pitch(i % 2 ? 43 : 48) * 1.15, to: pitch(i % 2 ? 43 : 48), gain: .5, time: .3 });
+  }
   return at + 5.4;
 }
 
 /** "Daisy Bell" (1892), slowing down and sinking the way HAL sings it. @return {number} When it ends. */
-function daisy(rig, at) {
+function daisy(out, at) {
   const song = [[74, 3], [71, 3], [67, 3], [62, 3], [64, 1], [66, 1], [67, 1], [64, 2], [67, 1], [62, 6]];
   let beat = .26, sink = 0;
   for (const [note, beats] of song) {
-    const time = beats * beat, from = pitch(note - 12 - sink), to = pitch(note - 12 - sink * 1.35);
-    const voice = { from, to, attack: .02, hold: time * .6, time: time * .38 };
-    // Two resonances make a buzzing saw sound like a machine that sings.
-    for (const [cutoff, gain] of [[620, .5], [1250, .28]]) tone(rig.synths, at, { type: "sawtooth", filter: "bandpass", cutoff, q: 5, drive: 2, gain, ...voice });
-    tone(rig.synths, at, { type: "triangle", gain: .12, ...voice });
-    tone(rig.echo, at, { type: "sawtooth", filter: "bandpass", cutoff: 1250, q: 5, gain: .3, ...voice });
-    tone(rig.room, at, { type: "sawtooth", filter: "bandpass", cutoff: 620, q: 4, gain: .3, ...voice });
+    const time = beats * beat;
+    for (const [type, gain] of [["square", .07], ["triangle", .2]]) {
+      tone(out, at, { type, from: pitch(note - 12 - sink), to: pitch(note - 12 - sink * 1.35), cutoff: 1100, gain, attack: .03, hold: time * .6, time: time * .38 });
+    }
     at += time;
     beat *= 1.07;
     sink += .28;
   }
   return at;
-}
-
-/** Plays one sixteenth note of a song. It runs in phrases of sixteen bars that end in a build-up and a drop. */
-function playStep(rig, song, step, at, length) {
-  const bar = Math.floor(step / 16), beat = step % 16, phrase = bar % 16;
-  const chord = song.chords[bar % 4], root = song.roots[bar % 4], first = song.build && bar < 16;
-  const rising = phrase > 13, full = !first || bar > 3;
-  const loud = (/** string */ pattern) => LOUDNESS[pattern[beat]] ?? 0;
-
-  if (beat === 0 && (phrase === 0 || (first && bar === 4))) crash(rig, at);
-  if (!rising && beat % 4 === 0) {
-    kick(rig.drums, at, { gain: .52, drive: song.drive, time: .2 });
-    // Everything else ducks under the kick. That is the pumping.
-    rig.synths.gain.setTargetAtTime(.12, at, .004);
-    rig.synths.gain.setTargetAtTime(1, at + length * .9, length * .7);
-  }
-  if (!rising && beat % 4 !== 0) {
-    tone(rig.synths, at, { type: "sawtooth", from: pitch(root), cutoff: 620, cutoffTo: 150, q: 4, drive: 2, gain: .24, time: length * .85 });
-    tone(rig.synths, at, { from: pitch(root), gain: .16, time: length });
-  }
-  if (loud(song.hat) && !(first && bar < 1)) {
-    const open = beat % 4 === 2;
-    noise(rig.synths, at, { filter: "highpass", cutoff: open ? 7000 : 9500, gain: loud(song.hat) * .5, time: open ? length * 1.3 : .03 });
-  }
-  if (full && !rising && beat % 8 === 4) {
-    for (const wait of [0, .011, .024]) noise(rig.drums, at + wait, { filter: "bandpass", cutoff: 1700, q: 1.1, gain: .75, time: wait ? .13 : .012 });
-    noise(rig.room, at, { filter: "bandpass", cutoff: 1900, gain: .4, time: .09 });
-  }
-
-  const semitones = song.acid[beat];
-  if (semitones !== null && !(first && bar < 2)) {
-    // The filter opens over eight bars and closes again.
-    const open = .5 - .5 * Math.cos(step / 128 * Math.PI), accent = beat % 5 === 2, cutoff = (380 + open * 2300) * (accent ? 1.7 : 1);
-    const slide = accent ? song.acid[(beat + 1) % 16] ?? semitones : semitones;
-    const line = { type: "sawtooth", from: pitch(root + 12 + semitones), to: pitch(root + 12 + slide), cutoff, cutoffTo: cutoff * .22, q: 13, drive: song.drive, time: length * (accent ? 1.5 : .85) };
-    tone(rig.synths, at, { ...line, gain: accent ? .3 : .22 });
-    if (accent) tone(rig.echo, at, { ...line, gain: .16 });
-  }
-  if (full && loud(song.stab)) {
-    const sound = { cutoff: 5200, cutoffTo: 600, q: 2, time: length * 2.2 };
-    saws(rig.synths, at, chord.map((note) => note + 12), { ...sound, gain: .075 });
-    saws(rig.echo, at, [chord[0] + 12, chord[2] + 12], { ...sound, gain: .035 });
-    saws(rig.room, at, [chord[1] + 12], { ...sound, gain: .05 });
-  }
-  if (beat === 0) saws(rig.synths, at, chord, { cutoff: rising ? 500 : 420, cutoffTo: rising ? 3800 : 1200, gain: .034, attack: .05, hold: length * 13, time: length * 2.5 });
-
-  if (!rising) return;
-  if (phrase === 14 && beat === 0) {
-    noise(rig.synths, at, { filter: "bandpass", cutoff: 350, cutoffTo: 9500, q: 1.6, gain: .34, attack: length * 31, time: length });
-    tone(rig.synths, at, { type: "sawtooth", from: pitch(root + 12), to: pitch(root + 36), cutoff: 500, cutoffTo: 5000, q: 4, gain: .07, attack: length * 30, time: length });
-  }
-  // The snare doubles its speed on the way to the drop.
-  const roll = phrase === 14 ? 4 : beat < 8 ? 2 : 1;
-  if (beat % roll === 0) noise(rig.drums, at, { filter: "bandpass", cutoff: 1500 + (step % 32) * 90, gain: .14 + (step % 32) * .006, time: .07 });
 }
 
 // How much of an effect goes to the room and the echo.
@@ -308,7 +240,7 @@ let muted = false;
  */
 export function createSound(onStart) {
   let context = null, master, music, effects, room, echo, delays;
-  let song = null, rig = null, next = 0, step = 0;
+  let song = null, bus = null, next = 0, step = 0;
   let words = null, speaking = null;
   const running = () => context?.state === "running";
 
@@ -367,41 +299,42 @@ export function createSound(onStart) {
     speaking?.stop();
     speaking = null;
     song = SONGS[name] ?? null;
-    if (rig) {
-      for (const channel of Object.values(rig.faders)) channel.gain.setTargetAtTime(0, context.currentTime, .08);
-    }
-    rig = null;
+    bus?.gain.setTargetAtTime(0, context.currentTime, .08);
+    bus = null;
   }
 
-  /** Gives a song its own channels, so that it can fade out while the next one starts. */
-  function createRig() {
-    const faders = { dry: context.createGain(), room: context.createGain(), echo: context.createGain() };
-    faders.dry.connect(music);
-    faders.room.connect(new GainNode(context, { gain: MUSIC })).connect(room);
-    faders.echo.connect(new GainNode(context, { gain: MUSIC })).connect(echo);
-    const channels = { drums: faders.dry, synths: faders.dry, room: faders.room, echo: faders.echo };
-    for (const [name, fader] of Object.entries(channels)) {
-      channels[name] = context.createGain();
-      channels[name].connect(fader);
+  function playStep(at, length) {
+    const bar = Math.floor(step / 16) % 4, beat = step % 16, on = (/** string */ part) => part[beat] === "x";
+    const chord = song.chords[bar], lead = beat % 2 === 0 && song.lead?.[bar * 8 + beat / 2];
+    if (on(song.pulse)) {
+      tone(bus, at, { type: "sawtooth", from: pitch(song.bass[bar] + (beat % 4 === 2 ? 12 : 0)), cutoff: 520, gain: .34, time: length * 1.5 });
     }
-    return { ...channels, faders };
+    tone(bus, at, { type: "square", from: pitch(chord[step % 3] + (beat % 8 > 3 ? 12 : 0)), cutoff: 1500, gain: .055, time: length * 1.8 });
+    if (lead) {
+      for (const detune of [-7, 7]) tone(bus, at, { type: "sawtooth", from: pitch(lead), detune, cutoff: 2300, gain: .07, attack: .015, hold: length, time: length * 1.6 });
+    }
+    if (on(song.kick)) tone(bus, at, { from: 150, to: 42, gain: .6, time: .16 });
+    if (on(song.snare)) noise(bus, at, { filter: "bandpass", cutoff: 1900, cutoffTo: 1200, gain: .42, time: .14 });
+    if (on(song.hat)) noise(bus, at, { filter: "highpass", cutoff: 8000, gain: .1, time: .035 });
   }
 
   /** Schedules the next moment of music. Called on every frame, so the music rests when the game does. */
   function update() {
     if (!song || !running()) return;
     const now = context.currentTime;
-    if (!rig) {
-      rig = createRig();
-      setEcho(song.tempo ? 45 / song.tempo : song.echo);
+    if (!bus) {
+      bus = context.createGain();
+      bus.connect(music);
+      // The echo of the effects keeps time with the music.
+      if (song.tempo) setEcho(45 / song.tempo);
       step = 0;
       next = now + .05;
-      if (song.intro) next = song.intro(rig, next);
+      if (song.intro) next = song.intro(bus, next);
     }
     if (!song.tempo) return;
     if (next < now) next = now + .02;
     const length = 15 / song.tempo;
-    for (; next < now + AHEAD; next += length, step++) playStep(rig, song, step, next, length);
+    for (; next < now + AHEAD; next += length, step++) playStep(next, length);
   }
 
   /** Plays the last words. */
