@@ -5,13 +5,18 @@
 // HAL's eye at the top. It sheds bugs and errors while the arena has a kernel panic.
 import { Color } from "three";
 import { createScene } from "./asteroids-scene.mjs";
+import { createSound } from "./asteroids-sound.mjs";
 import { capHeight } from "./glyphs.mjs";
 import projects from "./projects.mjs";
 
 const TAU = Math.PI * 2;
-const LIVES = 3, MAX_LIVES = 5, EYE_HP = 35, MODULE_HP = 6, SHIP_SIZE = 46;
+const LIVES = 3, MAX_LIVES = 5, CHEAT_LIVES = 3, EYE_HP = 35, MODULE_HP = 6, SHIP_SIZE = 46;
 // Seconds between laser pulses. In the first wave every third letter holds a power-up.
 const RELOAD = .14, LETTERS_PER_POWERUP = 3;
+// Pixels per second at normal size, and how fast enemies move in slow time.
+const SHIP_SPEED = 480, PULSE_SPEED = 1150, SLOW = .35;
+// Seconds that a new ship is safe, and that the mouse must rest before the ship aims by itself.
+const START_SHIELD = 6, MOUSE_REST = 3;
 const FG = "#eef2fa", RED = "#ff2438", PANIC = "#c026ff";
 // The Monolith is a slab in the proportions 1:4:9, one unit wide. HAL's eye sits in the top part.
 // Ten memory modules, two across, make up the rest. Losing half of them exposes the eye.
@@ -32,19 +37,19 @@ const POWERUPS = {
 };
 const KEYS = {
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
-  ArrowUp: "thrust", KeyW: "thrust", Space: "fire",
+  ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "fire",
 };
-// The Contra code skips to the boss during the first two waves.
+// The Contra code skips to the boss during the first two waves and adds lives.
 const CHEAT = "ArrowUp ArrowUp ArrowDown ArrowDown ArrowLeft ArrowRight ArrowLeft ArrowRight KeyB KeyA".split(" ");
 // Unused by the game, but they would scroll the page behind it.
-const SCROLL_KEYS = ["ArrowDown", "PageUp", "PageDown", "Home", "End"];
+const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End"];
 const MARKUP = `
   <div class="hud"><span class="score">0</span><span class="lives" role="img"></span><span class="powers"></span>
-    <button class="exit" type="button">Exit <kbd>Esc</kbd></button></div>
+    <button class="mute" type="button"></button><button class="exit" type="button">Exit <kbd>Esc</kbd></button></div>
   <div class="banner" aria-hidden="true"></div>
-  <p class="help"><span class="keys">Move the mouse to aim and click to shoot. W or ↑ to fly.<br>
-    Or use only the keyboard: arrows or WASD to fly, Space to shoot.</span>
-    <span class="touch">Touch and hold to fly toward your finger and shoot.</span></p>
+  <p class="help"><span class="keys">WASD or arrows to fly. Aim with the mouse, click or Space to shoot.<br>
+    No mouse? The ship aims for you.</span>
+    <span class="touch">Drag anywhere to fly. The ship aims and shoots for you.</span></p>
   <div class="log" aria-hidden="true"></div>
   <div class="boss" aria-hidden="true" hidden>HAL<i></i></div>
   <div class="card" role="status"></div>`;
@@ -90,8 +95,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
   dialog.setAttribute("aria-label", "Asteroids");
   dialog.innerHTML = MARKUP;
   dialog.prepend(view.canvas);
-  const [scoreText, livesText, powersText, banner, help, card, log, bossBar] =
-    [".score", ".lives", ".powers", ".banner", ".help", ".card", ".log", ".boss"].map((s) => dialog.querySelector(s));
+  const [scoreText, livesText, powersText, muteButton, banner, help, card, log, bossBar] =
+    [".score", ".lives", ".powers", ".mute", ".banner", ".help", ".card", ".log", ".boss"].map((s) => dialog.querySelector(s));
 
   // Everything starts where the page shows it.
   const glyphs = letters.map((letter) => {
@@ -110,6 +115,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     };
   });
   const seat = portrait.getBoundingClientRect();
+  const sound = createSound();
 
   let W = 0, H = 0, unit = 1;
   let ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint;
@@ -118,7 +124,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
   let raf = 0, last = 0;
   const held = new Set();
   let typed = [];
-  const pointer = { x: 0, y: 0, active: false, down: false, touch: false };
+  // A finger or pen drags the ship. The pull is how far the ship still has to follow it.
+  const pointer = { x: 0, y: 0, down: false, rest: Infinity, touch: false, dragging: false, pull: { x: 0, y: 0 } };
 
   function resize() {
     const oldW = W || innerWidth, oldH = H || innerHeight;
@@ -135,6 +142,15 @@ function play(letters, colors, signal, view, tiles, portrait) {
     scoreText.textContent = score.toLocaleString("en-US");
     livesText.textContent = "▲".repeat(lives);
     livesText.setAttribute("aria-label", `Lives: ${lives}`);
+  }
+
+  function showMute() {
+    muteButton.innerHTML = `${sound.isMuted() ? "Unmute" : "Mute"} <kbd>M</kbd>`;
+  }
+
+  function toggleMute() {
+    sound.toggle();
+    showMute();
   }
 
   /** @param {number} points */
@@ -164,7 +180,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
   }
 
   function launchShip() {
-    ship = { x: W / 2, y: H * .75, vx: 0, vy: 0, a: -Math.PI / 2, r: 4, goal: SHIP_SIZE * unit, shield: 3, reload: 0, flash: 0 };
+    ship = { x: W / 2, y: H * .75, vx: 0, vy: 0, a: -Math.PI / 2, r: 4, goal: SHIP_SIZE * unit, shield: START_SHIELD, reload: 0, flash: 0, target: null };
+    pointer.pull = { x: 0, y: 0 };
   }
 
   /**
@@ -232,6 +249,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     rock.x += jitter(7) * unit;
     rock.warning = Math.max(0, rock.warning - dt);
     if (rock.warning) return;
+    sound.play("dive", { x: rock.x / W });
     const angle = Math.atan2((ship?.y ?? H) - rock.y, (ship?.x ?? W / 2) - rock.x);
     Object.assign(rock, { waiting: false, hunt: 1.5, vx: Math.cos(angle) * 720 * unit, vy: Math.sin(angle) * 720 * unit,
       cruise: 460 * unit, goal: 38 * unit * rock.look.size });
@@ -250,10 +268,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (wave === 2 && !tiles.length) wave++;
     if (wave > 1) {
       help.hidden = true;
-      // The bonus only refills. Lives from power-ups stay.
+      // The bonus only refills. Lives from power-ups and the cheat code stay.
       if (lives < LIVES) lives++;
       showStatus();
     }
+    sound.music(["letters", "dive", "boss"][wave - 1]);
     if (wave === 1) {
       const cx = glyphs.reduce((sum, g) => sum + g.x, 0) / glyphs.length;
       const cy = glyphs.reduce((sum, g) => sum + g.y, 0) / glyphs.length;
@@ -287,6 +306,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   function skipToBoss() {
     if (over || boss) return;
+    lives += CHEAT_LIVES;
     rocks = [];
     wave = 2;
     startWave();
@@ -316,6 +336,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
   function end() {
     const title = document.createElement("h2"), result = document.createElement("p");
     title.textContent = won ? "Bugs fixed" : "Game over";
+    if (won) sound.music("won");
+    else sound.panic();
     result.textContent = `${score.toLocaleString("en-US")} points`;
     const again = document.createElement("button"), leave = document.createElement("button");
     again.className = "btn";
@@ -363,11 +385,12 @@ function play(letters, colors, signal, view, tiles, portrait) {
   /** @param {!Object} pickup Title that the ship has touched. */
   function collect({ look, x, y }) {
     const { label, time: duration } = look.powerup;
+    sound.play(duration ? "power" : "life");
     explode(x, y, look.color, .4);
     award(250);
     announce(label);
     if (!duration) {
-      lives = Math.min(MAX_LIVES, lives + 1);
+      if (lives < MAX_LIVES) lives++;
       showStatus();
       return;
     }
@@ -389,7 +412,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const { look, x, y } = rock;
     rock.heat = 1;
     rock.hp -= power;
-    if (rock.hp > 0) return;
+    if (rock.hp > 0) {
+      sound.play("hit", { x: x / W });
+      return;
+    }
+    sound.play("boom", { x: x / W, size: rock.big ? .45 : .15 });
     rocks.splice(rocks.indexOf(rock), 1);
     award(rock.big ? 50 : 100);
     explode(x, y, look.color, rock.big ? .45 : .15);
@@ -406,11 +433,13 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   function loseShip() {
     explode(ship.x, ship.y, RED, 1);
+    sound.play("lost", { x: ship.x / W });
     ship = null;
     lives--;
     showStatus();
     pause = 1.4;
     over = !lives;
+    if (over) sound.music(null);
   }
 
   function showBoss() {
@@ -428,6 +457,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const goal = (big ? 30 : 20) * unit, angle = side ? Math.atan2(0, side) : Math.random() * TAU, speed = (side ? 110 : 30) * unit;
     addRock(BUG, { x, y, z: -45 * unit, far: 1, inside: true, side, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: goal * .5, goal,
       hp: big ? 4 : 1, big, dashing: Boolean(side), clock: .6, cruise: (big ? 100 : 135) * unit });
+    sound.play("bug", { x: x / W });
     report(`BUG: unable to handle request at ${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0")}`);
   }
 
@@ -437,6 +467,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const side = boss.x < W / 2 ? 1 : -1;
     const module = pick(boss.blocks.filter((block) => block.hp > 0 && block.x * side > 0));
     boss.door = { side, module, y: module?.y ?? EYE_Y, open: 0, clock: 0, bugs };
+    sound.play("door", { x: boss.x / W });
     report("backdoor: listening on port 31337");
   }
 
@@ -457,6 +488,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
   function breakModule(module) {
     const x = boss.x + module.x * boss.r, y = boss.y + module.y * boss.r, angle = Math.atan2(module.y, module.x) + jitter(1);
     explode(x, y, PANIC, .4);
+    sound.play("boom", { x: x / W, size: .5 });
+    sound.play("glitch", { x: x / W });
     glitch = .6;
     award(150);
     report(`${module.name}.service: main process exited, code=killed`);
@@ -478,7 +511,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     boss.hp -= power;
     boss.heat = 1;
     award(10);
+    sound.play("eye", { x: boss.x / W });
     if (boss.hp > 0) return;
+    sound.music(null);
+    sound.play("boom", { size: 1 });
     const { x, y } = boss;
     for (const module of boss.blocks.filter((block) => block.hp > 0)) {
       burst(x + module.x * boss.r, y + module.y * boss.r, PANIC, 16, 700);
@@ -526,6 +562,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   /** Throws an error message at the ship after a short warning. */
   function throwError() {
     const look = pick(ERRORS);
+    sound.play("error", { x: boss.x / W });
     report(`error: ${look.message.toLowerCase()}`);
     addRock(look, { x: boss.x + jitter(1.8) * boss.r, y: boss.y + EYE_Y * boss.r, vx: 0, vy: 0, r: 6 * unit, goal: 27 * unit,
       hp: 3, fuse: .8, cruise: 0 });
@@ -534,6 +571,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   /** Marks a line of floor through the ship that is about to slam up. */
   function markLine(axis) {
     const at = ship ? ship[axis] : (axis === "x" ? W : H) / 2;
+    sound.play("alarm");
     hazards.push({ axis, at, half: 48 * unit, clock: 1.7, rise: 0, warning: true });
   }
 
@@ -543,6 +581,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       line.clock -= dt;
       if (line.warning && line.clock < .55) {
         line.warning = false;
+        sound.play("slam");
         glitch = Math.max(glitch, .5);
       }
       const goal = line.warning || line.clock < .15 ? 0 : 1;
@@ -581,41 +620,74 @@ function play(letters, colors, signal, view, tiles, portrait) {
     boss.clock = 1.3 + 1.3 * left / MODULES.length;
   }
 
+  /** Aims at the mouse, or at the nearest enemy if the player has no mouse in hand. */
+  function aim(dt) {
+    const eye = shipEye();
+    pointer.rest += dt;
+    if (pointer.down || pointer.rest < MOUSE_REST) {
+      ship.a = Math.atan2(pointer.y - eye.y, pointer.x - eye.x);
+      ship.target = null;
+      return;
+    }
+    const spots = rocks.filter((rock) => !rock.inside).map((rock) => ({ thing: rock, x: rock.x, y: rock.y }));
+    if (boss?.exposed) spots.push({ thing: boss, x: boss.x, y: boss.y + EYE_Y * boss.r });
+    else if (boss) {
+      for (const block of boss.blocks) {
+        if (block.hp > 0) spots.push({ thing: block, x: boss.x + block.x * boss.r, y: boss.y + block.y * boss.r });
+      }
+    }
+    let spot = null, nearest = Infinity;
+    for (const option of spots) {
+      if (option.x < 0 || option.x > W || option.y < 0 || option.y > H) continue;
+      // It stays on one enemy until another is clearly nearer.
+      const distance = Math.hypot(option.x - eye.x, option.y - eye.y) * (option.thing === ship.target ? .75 : 1);
+      if (distance < nearest) { spot = option; nearest = distance; }
+    }
+    ship.target = spot?.thing ?? null;
+    if (!spot) return;
+    // Aim where a moving enemy will be when the pulse arrives.
+    const flight = Math.hypot(spot.x - eye.x, spot.y - eye.y) / (PULSE_SPEED * unit) * (powers.stasis ? SLOW : 1);
+    const { vx = 0, vy = 0 } = spot.thing;
+    const turn = Math.atan2(spot.y + vy * flight - eye.y, spot.x + vx * flight - eye.x) - ship.a;
+    ship.a += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
+  }
+
   /** @param {number} dt */
   function stepShip(dt) {
-    const steering = (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0);
-    const start = shipEye(), dx = pointer.x - start.x, dy = pointer.y - start.y;
-    if (pointer.active) {
-      const turn = Math.atan2(dy, dx) - ship.a;
-      ship.a += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
+    aim(dt);
+    if (pointer.touch) {
+      // The ship moves exactly as far as the finger.
+      const { pull } = pointer;
+      ship.vx = pull.x * 16;
+      ship.vy = pull.y * 16;
+      pull.x -= ship.vx * dt;
+      pull.y -= ship.vy * dt;
     } else {
-      ship.a += steering * 4.4 * dt;
+      const x = held.has("right") - held.has("left"), y = held.has("down") - held.has("up");
+      const speed = SHIP_SPEED * unit / (Math.hypot(x, y) || 1), ease = 1 - Math.exp(-7 * dt);
+      ship.vx += (x * speed - ship.vx) * ease;
+      ship.vy += (y * speed - ship.vy) * ease;
     }
-    const thrust = held.has("thrust") ||
-      (pointer.touch && pointer.down && Math.hypot(dx, dy) > 110 * unit);
-    if (thrust) {
-      const back = ship.a + Math.PI + jitter(.6);
+    if (Math.hypot(ship.vx, ship.vy) > 150 * unit) {
+      const back = Math.atan2(-ship.vy, -ship.vx) + jitter(.6);
       sparks.push({ x: ship.x + Math.cos(back) * ship.r, y: ship.y + Math.sin(back) * ship.r, z: -10,
         vx: ship.vx + Math.cos(back) * 260 * unit, vy: ship.vy + Math.sin(back) * 260 * unit, vz: 0,
         color: RED, size: 5 * unit, life: .35 });
-      ship.vx += Math.cos(ship.a) * 640 * unit * dt;
-      ship.vy += Math.sin(ship.a) * 640 * unit * dt;
     }
-    const drag = Math.exp(-1.1 * dt);
-    ship.vx *= drag;
-    ship.vy *= drag;
     move(ship, ship.r, dt);
     ship.r += (ship.goal - ship.r) * (1 - Math.exp(-3 * dt));
     ship.shield = Math.max(0, ship.shield - dt);
     ship.reload -= dt;
     ship.flash = Math.max(0, ship.flash - dt * 9);
-    if (over || ship.reload > 0 || (!held.has("fire") && !pointer.down)) return;
+    const firing = held.has("fire") || pointer.down || (pointer.touch && ship.target);
+    if (over || ship.reload > 0 || !firing) return;
     ship.reload = RELOAD;
     ship.flash = 1;
+    sound.play("laser", { x: ship.x / W, strong: powers.overclock > 0 });
     const { x, y } = shipEye();
     for (const spread of powers.multi ? [0, -.2, .2] : [0]) {
       const a = ship.a + spread;
-      pulses.push({ x, y, a, vx: Math.cos(a) * 1150 * unit, vy: Math.sin(a) * 1150 * unit, power: powers.overclock ? 2 : 1 });
+      pulses.push({ x, y, a, vx: Math.cos(a) * PULSE_SPEED * unit, vy: Math.sin(a) * PULSE_SPEED * unit, power: powers.overclock ? 2 : 1 });
     }
   }
 
@@ -636,6 +708,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
         damageEye(power);
       } else {
         part.heat = 1;
+        sound.play("hit", { x: x / W });
         part.hp -= power;
         if (part.hp <= 0) breakModule(part);
       }
@@ -674,7 +747,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     }
 
     // Slow time holds back everything but the player.
-    const pace = powers.stasis ? dt * .35 : dt;
+    const pace = powers.stasis ? dt * SLOW : dt;
     stepDives(pace);
     for (const rock of rocks) {
       if (rock.waiting) {
@@ -740,7 +813,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
       pause -= dt;
       if (pause > 0) return;
       if (over) end();
-      else if (!ship) launchShip();
+      else if (!ship) {
+        launchShip();
+        sound.play("launch");
+      }
     }
     if (!over && !boss && !rocks.length) startWave();
   }
@@ -754,6 +830,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const state = { ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint, unit, time, hazards, glitch };
     blast = null;
     view.render(state, elapsed);
+    sound.update();
     raf = requestAnimationFrame(frame);
   }
 
@@ -764,6 +841,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       if (options.signal.aborted) return;
       listeners.abort();
       cancelAnimationFrame(raf);
+      sound.close();
       document.documentElement.classList.remove("playing");
       dialog.remove();
       resolve();
@@ -772,6 +850,13 @@ function play(letters, colors, signal, view, tiles, portrait) {
     view.canvas.addEventListener("webglcontextlost", finish, options);
     dialog.addEventListener("close", finish, options);
     dialog.querySelector(".exit").addEventListener("click", () => dialog.close(), options);
+    muteButton.addEventListener("click", (event) => {
+      toggleMute();
+      // After a click, Space must shoot again rather than press the button.
+      if (event.detail) dialog.focus();
+    }, options);
+    showMute();
+    for (const type of ["keydown", "pointerdown", "pointerup", "touchend"]) addEventListener(type, sound.unlock, options);
     // The landing page advances one project per wheel gesture unless it is handled here.
     dialog.addEventListener("wheel", (event) => event.preventDefault(), { ...options, passive: false });
 
@@ -782,6 +867,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
         typed = [];
         skipToBoss();
       }
+      if (event.code === "KeyM" && !event.repeat) toggleMute();
       const action = KEYS[event.code];
       // Space presses a focused button, but holding it to shoot must not.
       if (action === "fire" && event.target.closest?.("button") && !event.repeat) return;
@@ -789,25 +875,30 @@ function play(letters, colors, signal, view, tiles, portrait) {
       event.preventDefault();
       if (!action) return;
       held.add(action);
-      if (action === "left" || action === "right") pointer.active = false;
+      pointer.touch = false;
     }, options);
     addEventListener("keyup", (event) => held.delete(KEYS[event.code]), options);
     addEventListener("blur", () => { held.clear(); pointer.down = false; }, options);
 
     const point = (/** !PointerEvent */ event) => {
       if (!event.isPrimary) return;
-      pointer.x = event.clientX;
-      pointer.y = event.clientY;
-      pointer.active = true;
-      pointer.touch = event.pointerType === "touch";
+      const { clientX: x, clientY: y } = event;
+      pointer.touch = event.pointerType !== "mouse";
+      if (pointer.dragging) {
+        pointer.pull.x += x - pointer.x;
+        pointer.pull.y += y - pointer.y;
+      }
+      Object.assign(pointer, { x, y, rest: pointer.touch ? Infinity : 0 });
     };
     addEventListener("pointermove", point, options);
     addEventListener("pointerdown", (event) => {
       point(event);
-      if (event.isPrimary && !event.target.closest?.("button")) pointer.down = true;
+      if (!event.isPrimary) return;
+      if (pointer.touch) pointer.dragging = true;
+      else if (!event.target.closest?.("button")) pointer.down = true;
     }, options);
     for (const type of ["pointerup", "pointercancel"]) {
-      addEventListener(type, (event) => { if (event.isPrimary) pointer.down = false; }, options);
+      addEventListener(type, (event) => { if (event.isPrimary) pointer.down = pointer.dragging = false; }, options);
     }
     addEventListener("resize", resize, options);
 

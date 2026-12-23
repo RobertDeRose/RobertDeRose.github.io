@@ -132,12 +132,14 @@ html:not(.projects-ready) .comb {
 .hud { position: relative; display: flex; align-items: center; gap: 20px; padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); font: 15px var(--mono); }
 .score { font: 32px/1 var(--display); }
 .lives { letter-spacing: 4px; }
-.exit { margin-left: auto; padding: 8px 14px; border: 1px solid #ffffff44; border-radius: 3px; background: var(--tile); color: inherit; font: inherit; cursor: pointer; }
-.exit kbd { color: var(--muted); font: inherit; }
-.exit:hover, .exit:focus-visible { border-color: var(--fg); outline: none; }
+.mute { margin-left: auto; }
+.hud button { padding: 8px 14px; border: 1px solid #ffffff44; border-radius: 3px; background: var(--tile); color: inherit; font: inherit; cursor: pointer; }
+.hud kbd { color: var(--muted); font: inherit; }
+.hud button:is(:hover, :focus-visible) { border-color: var(--fg); outline: none; }
+@media (max-width: 760px) { .hud { gap: 12px; } .hud button { padding: 8px 10px; } }
 .help { position: absolute; inset: auto 20px max(24px, env(safe-area-inset-bottom)); margin: 0; text-align: center; font: 14px/1.6 var(--mono); color: var(--muted); pointer-events: none; }
 .help .touch { display: none; }
-@media (hover: none) { .help .keys, .exit kbd { display: none; } .help .touch { display: inline; } }
+@media (hover: none) { .help .keys, .hud kbd { display: none; } .help .touch { display: inline; } }
 .card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; pointer-events: none; }
 .card h2 { margin: 0; font: clamp(56px, 12vw, 140px)/1 var(--display); text-transform: uppercase; }
 .card p { margin: 12px 0 26px; font: 18px var(--mono); }

@@ -291,20 +291,26 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".story")).visibility === "hidden");
   await page.keyboard.press("PageDown");
   await page.mouse.wheel(0, 200);
-  // Spin and shoot until something breaks.
+  // The ship aims for a player without a mouse in hand.
   await page.keyboard.down("Space");
   await page.keyboard.down("ArrowLeft");
   await page.waitForFunction(() => document.querySelector(".score").textContent !== "0");
   await page.keyboard.up("ArrowLeft");
   await page.keyboard.up("Space");
   assert.equal(await page.evaluate(() => scrollY), 0);
-  // The cheat code skips to the final boss.
+  // M turns the sound off and on.
+  await page.keyboard.press("m");
+  await page.getByRole("button", { name: "Unmute" }).click();
+  await page.getByRole("button", { name: /^Mute/ }).waitFor();
+  // The cheat code skips to the final boss with three extra lives.
   assert.ok(await page.locator(".boss").isHidden());
+  await page.getByRole("img", { name: "Lives: 3" }).waitFor();
   for (const key of ["Up", "Up", "Down", "Down", "Left", "Right", "Left", "Right"]) await page.keyboard.press(`Arrow${key}`);
   await page.keyboard.press("b");
   await page.keyboard.press("a");
   await page.locator(".boss").waitFor();
   await page.waitForFunction(() => document.querySelector(".log").textContent.includes("Kernel panic"));
+  await page.getByRole("img", { name: "Lives: 6" }).waitFor();
   await page.keyboard.press("Escape");
   await restored(page);
 

@@ -94,18 +94,23 @@ opens the print dialog with the print stylesheet.
   the first wave. In the second they line up and dive at the ship while the
   project tiles fly in. The boss is the Monolith, a black slab with HAL's eye at
   the top. Breaking half of its modules exposes the eye, while bugs walk out of
-  its backdoor and the arena has a kernel panic. Press ↑ ↑ ↓ ↓ ← → ← → B A
-  during the game to skip to the boss. Every wave releases project titles as
-  power-ups. Set `powerup` in `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
-  `multi` (triple laser) or `shield`. Projects without one take turns. Esc or
-  the Exit button returns to the page. Reduced motion leaves the name still, and
-  the name settles if the browser cannot run WebGL.
+  its backdoor and the arena has a kernel panic. WASD or the arrow keys move the
+  ship and the mouse aims it. Without a mouse the ship aims at the nearest
+  enemy, and on a touchscreen a drag moves it and it also shoots by itself.
+  Press ↑ ↑ ↓ ↓ ← → ← → B A during the game to skip to the boss with three extra
+  lives. Every wave releases project titles as power-ups. Set `powerup` in
+  `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
+  `multi` (triple laser) or `shield`. Projects without one take turns. Sound
+  starts with the first click or key, since browsers block it before that, and M
+  mutes it. Esc or the Exit button returns to the page. Reduced motion leaves
+  the name still, and the name settles if the browser cannot run WebGL.
 - `site/js/asteroids.mjs` holds the game rules and `site/js/asteroids-scene.mjs`
   draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
-  The build extracts the letter outlines from the Anton font and bundles
-  everything into `dist/js/asteroids.mjs`, which the browser downloads only while
-  the name is shaking. Slow devices drop to a lower resolution, then lose the
-  glow and the boss arena's screen tearing.
+  `site/js/asteroids-sound.mjs` synthesizes the effects and music, so there are
+  no audio files. The build extracts the letter outlines from the Anton font and
+  bundles everything into `dist/js/asteroids.mjs`, which the browser downloads
+  only while the name is shaking. Slow devices drop to a lower resolution, then
+  lose the glow and the boss arena's screen tearing.
 - `resume-theme/print.js` defines paper geometry and scaling.
   `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
   the stamping font paired with the printed contact font when changing typography.
