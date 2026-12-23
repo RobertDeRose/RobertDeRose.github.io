@@ -326,6 +326,24 @@ test("the name settles if the game cannot load", async (t) => {
   assert.equal(await page.locator("dialog").count(), 0);
 });
 
+test("the game starts for a name without the letter A", async (t) => {
+  const { cwd, build, dist } = fixture(t);
+  for (const [path, from, to] of [
+    ["resume.json", '"Robert A DeRose"', '"Robert DeRose"'],
+    ["site/index.html", '<span class="initial outline">A</span> ', ""],
+  ]) {
+    const text = readFileSync(join(cwd, path), "utf8");
+    assert.ok(text.includes(from));
+    writeFileSync(join(cwd, path), text.replace(from, to));
+  }
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.goto("http://site.test/index.html");
+  await page.locator(".intro h1").hover();
+  await page.locator("dialog.game").waitFor();
+});
+
 test("the game waits for the portrait", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

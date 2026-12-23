@@ -104,8 +104,8 @@ opens the print dialog with the print stylesheet.
   draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
   The build extracts the letter outlines from the Anton font and bundles
   everything into `dist/js/asteroids.mjs`, which the browser downloads only while
-  the name is shaking. Slow devices drop to a lower
-  resolution, then lose the glow.
+  the name is shaking. Slow devices drop to a lower resolution, then lose the
+  glow and the boss arena's screen tearing.
 - `resume-theme/print.js` defines paper geometry and scaling.
   `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
   the stamping font paired with the printed contact font when changing typography.

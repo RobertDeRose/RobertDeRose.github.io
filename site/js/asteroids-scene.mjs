@@ -562,7 +562,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   resize(innerWidth, innerHeight);
   // Compile shaders ahead of time, including one of each kind of rock.
-  const samples = [rockMesh({ text: "A", color: "#fff" }), ...projects.slice(0, 1).map(rockMesh), rockMesh({ kind: "bug", color: "#fff" })];
+  const samples = [rockMesh({ text: Object.keys(glyphs)[0], color: "#fff" }), ...projects.slice(0, 1).map(rockMesh), rockMesh({ kind: "bug", color: "#fff" })];
   scene.add(...samples);
   // Compiling never finishes on a lost context.
   await Promise.race([renderer.compileAsync(scene, camera), lost]);
