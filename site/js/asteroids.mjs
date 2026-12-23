@@ -45,7 +45,7 @@ const CHEAT = "ArrowUp ArrowUp ArrowDown ArrowDown ArrowLeft ArrowRight ArrowLef
 const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End"];
 const MARKUP = `
   <div class="hud"><span class="score">0</span><span class="lives" role="img"></span><span class="powers"></span>
-    <button class="mute" type="button"></button><button class="exit" type="button">Exit <kbd>Esc</kbd></button></div>
+    <span class="silent">Click for sound</span><button class="mute" type="button"></button><button class="exit" type="button">Exit <kbd>Esc</kbd></button></div>
   <div class="banner" aria-hidden="true"></div>
   <p class="help"><span class="keys">WASD or arrows to fly. Aim with the mouse, click or Space to shoot.<br>
     No mouse? The ship aims for you.</span>
@@ -115,7 +115,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     };
   });
   const seat = portrait.getBoundingClientRect();
-  const sound = createSound();
+  const sound = createSound(() => dialog.querySelector(".silent")?.remove());
 
   let W = 0, H = 0, unit = 1;
   let ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint;
@@ -338,6 +338,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
     title.textContent = won ? "Bugs fixed" : "Game over";
     if (won) sound.music("won");
     else sound.panic();
+    const credit = document.createElement("small");
+    credit.textContent = "Voice: Bill Paxton in Aliens (1986)";
+    credit.hidden = won || sound.isMuted();
     result.textContent = `${score.toLocaleString("en-US")} points`;
     const again = document.createElement("button"), leave = document.createElement("button");
     again.className = "btn";
@@ -350,7 +353,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const actions = document.createElement("div");
     actions.append(again, leave);
     help.hidden = true;
-    card.replaceChildren(title, result, actions);
+    card.replaceChildren(title, result, actions, credit);
     // Wait out the last frantic presses of Space, so they don't skip the score.
     setTimeout(() => again.focus(), 700);
   }
