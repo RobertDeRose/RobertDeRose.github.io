@@ -362,6 +362,27 @@ test("the game waits for the portrait", async (t) => {
   await page.locator("dialog.game").waitFor();
 });
 
+test("the name settles if the portrait hangs and the next hover tries again", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  const image = Promise.withResolvers();
+  await page.route("**/img/robborg.webp", async (route) => {
+    await image.promise;
+    await route.fallback();
+  });
+  await page.goto("http://site.test/index.html", { waitUntil: "domcontentloaded" });
+  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+  await name.hover();
+  await page.waitForSelector("h1 .ch.settle");
+  assert.equal(await game.count(), 0);
+  image.resolve();
+  await page.mouse.move(0, 0);
+  await name.hover();
+  await game.waitFor();
+});
+
 test("losing the graphics context settles the name and the next hover starts afresh", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

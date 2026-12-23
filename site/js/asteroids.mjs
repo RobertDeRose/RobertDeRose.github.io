@@ -54,9 +54,10 @@ const jitter = (spread) => (Math.random() - .5) * spread;
 /** @param {!Array} list */
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-/** Waits until an image has loaded or failed. Textures are painted only once. */
-const settled = (image) => image.complete || new Promise((resolve) => {
+/** Waits until an image has loaded or failed, since textures are painted only once. Rejects if it hangs. */
+const settled = (image) => image.complete || new Promise((resolve, reject) => {
   for (const type of ["load", "error"]) image.addEventListener(type, resolve, { once: true });
+  setTimeout(() => reject(new Error("An image took too long to load")), 10000);
 });
 
 /**
