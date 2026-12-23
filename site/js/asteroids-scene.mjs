@@ -479,8 +479,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
         meshes.set(thing, mesh);
         scene.add(mesh);
       }
-      // Bugs crawl over everything else.
-      place(mesh.position, thing.x, thing.y, thing.look.kind === "bug" ? 55 : 0);
+      place(mesh.position, thing.x, thing.y, thing.z);
       if (thing.powerup) {
         mesh.scale.setScalar(thing.r * (1 + .05 * Math.sin(state.time * 5)));
         mesh.rotation.set(Math.sin(state.time * 1.7) * .2, Math.sin(state.time * 2.1) * .45, 0);

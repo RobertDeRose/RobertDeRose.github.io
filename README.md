@@ -93,10 +93,10 @@ opens the print dialog with the print stylesheet.
   The portrait is the ship and fires laser pulses from its eye. The letters are
   the first wave. In the second they line up and dive at the ship while the
   project tiles fly in. The boss is the Monolith, a black slab with HAL's eye at
-  the top. Breaking half of its modules exposes the eye, while bugs crawl out and
-  the arena has a kernel panic. Press ↑ ↑ ↓ ↓ ← → ← → B A during the game to skip
-  to the boss. Every wave releases project titles as power-ups. Set `powerup` in
-  `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
+  the top. Breaking half of its modules exposes the eye, while bugs walk out of
+  its backdoor and the arena has a kernel panic. Press ↑ ↑ ↓ ↓ ← → ← → B A
+  during the game to skip to the boss. Every wave releases project titles as
+  power-ups. Set `powerup` in `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
   `multi` (triple laser) or `shield`. Projects without one take turns. Esc or
   the Exit button returns to the page. Reduced motion leaves the name still, and
   the name settles if the browser cannot run WebGL.

@@ -173,17 +173,26 @@ function play(letters, colors, signal, view, tiles, portrait) {
    * @param {!Object} state Overrides for the initial position, speed and size.
    */
   function addRock(look, state) {
-    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
+    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, z: 0, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
   }
 
   /** Makes a bug stop to aim, then lunge. It turns well while it aims, but hardly during the lunge. */
   function crawl(bug, dt) {
+    bug.steps += Math.hypot(bug.vx, bug.vy) * dt / bug.r;
+    if (!boss) bug.side = 0;
+    if (bug.side) {
+      // It walks out of the backdoor first. The slab is turned, so its side is closer than its middle.
+      const out = Math.abs(bug.x - boss.x);
+      bug.z = out * .35 - 12 * unit;
+      if (out < boss.r / 2 + bug.r) return;
+      Object.assign(bug, { side: 0, dashing: false, clock: .5 });
+    }
+    bug.z += (55 - bug.z) * (1 - Math.exp(-2.6 * dt));
     if ((bug.clock -= dt) <= 0) {
       bug.dashing = !bug.dashing;
       bug.clock = bug.dashing ? .7 + Math.random() * .5 : .4 + Math.random() * .3;
     }
     bug.chase = bug.dashing ? .9 : 5;
-    bug.steps += Math.hypot(bug.vx, bug.vy) * dt / bug.r;
   }
 
   /** @return {!Object} Where a letter belongs when the name lines up across the top. */
@@ -266,7 +275,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       glitch = 1;
       const r = 175 * unit;
       boss = { x: W / 2, y: -r * 1.3, r, hp: EYE_HP, blocks: MODULES.map((module) => ({ ...module, hp: MODULE_HP, heat: 0 })),
-        exposed: false, clock: 3, turn: 0, heat: 0, hurt: 0 };
+        exposed: false, clock: 3, turn: 0, heat: 0, hurt: 0, door: null };
       bossBar.hidden = false;
       showBoss();
       report("Kernel panic - not syncing: legacy monolith");
@@ -407,13 +416,39 @@ function play(letters, colors, signal, view, tiles, portrait) {
     bossBar.style.setProperty("--left", left / (EYE_HP + MODULES.length * MODULE_HP));
   }
 
-  /** Lets a bug crawl out of the Monolith. A big one splits when shot. */
-  function hatch(x, y, big) {
+  /**
+   * Adds a bug. A big one splits when shot.
+   * @param {boolean} big
+   * @param {number} side Side of the Monolith that it walks out of, or zero to climb up where it is.
+   */
+  function hatch(x, y, big, side = 0) {
     if (rocks.length >= 7) return;
-    const angle = Math.random() * TAU;
-    addRock(BUG, { x, y, vx: Math.cos(angle) * 200 * unit, vy: Math.sin(angle) * 200 * unit, r: 5 * unit,
-      goal: (big ? 54 : 36) * unit, hp: big ? 4 : 1, big, cruise: (big ? 105 : 150) * unit });
+    const goal = (big ? 54 : 36) * unit, angle = side ? Math.atan2(0, side) : Math.random() * TAU, speed = (side ? 200 : 40) * unit;
+    addRock(BUG, { x, y, z: -70 * unit, side, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: goal * .8, goal,
+      hp: big ? 4 : 1, big, dashing: Boolean(side), clock: .6, cruise: (big ? 105 : 150) * unit });
     report(`BUG: unable to handle request at ${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0")}`);
+  }
+
+  /** Opens a door in the side of the slab that has more room. @param {!Array<boolean>} bugs Whether each one is big. */
+  function openBackdoor(bugs) {
+    if (boss.door || rocks.length >= 7) return;
+    const side = boss.x < W / 2 ? 1 : -1;
+    const module = pick(boss.blocks.filter((block) => block.hp > 0 && block.x * side > 0));
+    boss.door = { side, module, y: module?.y ?? EYE_Y, open: 0, clock: 0, bugs };
+    report("backdoor: listening on port 31337");
+  }
+
+  /** Lets the bugs out one after another, then closes the door. @param {number} dt */
+  function stepBackdoor(dt) {
+    const { door } = boss;
+    door.clock += dt;
+    if (door.bugs.length && door.clock > .5) {
+      door.clock = 0;
+      hatch(boss.x, boss.y + door.y * boss.r, door.bugs.shift(), door.side);
+    }
+    const closing = !door.bugs.length && door.clock > 1.1 || door.module?.hp <= 0;
+    door.open += ((closing ? 0 : 1) - door.open) * (1 - Math.exp(-7 * dt));
+    if (closing && !door.bugs.length && door.open < .02) boss.door = null;
   }
 
   /** Breaks a module out of the slab. It flies off as a small monolith, and a bug crawls out of the hole. */
@@ -474,8 +509,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
       (inside(0, EYE_Y, 1, .5) ? boss : null);
   }
 
-  /** @return {boolean} Whether a rock reaches a point. Error messages are wide. */
+  /** @return {boolean} Whether a rock reaches a point. Error messages are wide. Bugs still climbing up are out of reach. */
   function touches(rock, x, y, reach) {
+    if (rock.z < 0) return false;
     const side = rock.look.message ? rock.r * (rock.look.wide - 1) : 0;
     return Math.hypot(Math.max(0, Math.abs(rock.x - x) - side), rock.y - y) < rock.r * .85 + reach;
   }
@@ -523,13 +559,13 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const ease = 1 - Math.exp(-1.3 * dt), left = boss.blocks.filter((block) => block.hp > 0).length;
     boss.x += (W / 2 + Math.sin(time * .4) * W * .24 - boss.x) * ease;
     boss.y += (Math.max(H * .38, boss.r * 1.15 + 60) + Math.sin(time * .7) * H * .04 - boss.y) * ease;
+    if (boss.door) stepBackdoor(dt);
     if (boss.clock > 0 || !ship) return;
     // Attacks take turns and speed up as the slab comes apart.
     const desperate = left < MODULES.length / 2;
     const attack = boss.turn++ % 3;
     if (attack === 0) {
-      hatch(boss.x + jitter(boss.r), boss.y + boss.r * 1.1, true);
-      if (desperate) hatch(boss.x + jitter(boss.r), boss.y - boss.r * .8, false);
+      openBackdoor(desperate ? [true, false] : [true]);
     } else if (attack === 1) {
       for (let i = 0; i < (desperate ? 2 : 1); i++) throwError();
     } else {
@@ -583,7 +619,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
       pulse.x += pulse.vx * dt;
       pulse.y += pulse.vy * dt;
       const { x, y, power } = pulse, reach = 12 * unit;
-      const rock = rocks.find((thing) => touches(thing, x, y, reach));
+      // The slab protects a bug that is still inside.
+      const rock = rocks.find((thing) => touches(thing, x, y, reach) && !(thing.side && boss && bossPart(x, y, 0)));
       const part = !rock && boss ? bossPart(x, y, reach * .5) : null;
       if (!rock && !part) return x > -80 && x < W + 80 && y > -80 && y < H + 80;
       burst(x, y, RED, 6, 340);
@@ -659,7 +696,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
         rock.vy = Math.sin(bend) * v;
       }
       const speed = Math.hypot(rock.vx, rock.vy) || 1;
-      const cruise = bug ? rock.cruise * (rock.dashing ? 1.9 : .12) : rock.cruise;
+      const cruise = rock.side ? 200 * unit : bug ? rock.cruise * (rock.dashing ? 1.9 : .12) : rock.cruise;
       const scale = (cruise + (speed - cruise) * Math.exp((bug ? -7 : -2.4) * pace)) / speed;
       rock.vx *= scale;
       rock.vy *= scale;

@@ -308,6 +308,18 @@ const plateTexture = () => paint(256, 56, (ctx) => {
   ctx.fillText("9000", 187, 43);
 });
 
+/** Paints the ramp below the Monolith's backdoor. */
+const rampTexture = () => paint(256, 256, (ctx) => {
+  ctx.fillStyle = "#020803";
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = ctx.fillStyle = "#b8ff1a";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 248);
+  ctx.textAlign = "center";
+  ctx.font = "700 38px monospace";
+  ctx.fillText("BACKDOOR", 128, 140);
+});
+
 /**
  * Builds the final boss: a black slab in the proportions 1:4:9 with a watching eye at the top.
  * The slab is made of memory modules that fit together without a seam.
@@ -352,12 +364,35 @@ export function createMonolith({ modules, width, height, eye }, glow) {
   lens.add(center);
   socket.add(ring, lens, plate);
   body.add(top, socket);
+  // A backdoor in either side: a bright opening with a ramp, which light spills over.
+  const LIME = "#8dff1a", doorway = new Group();
+  const opening = new Mesh(new BoxGeometry(.012, height * 1.1, DEPTH * .8), new MeshBasicMaterial({ color: LIME }));
+  const ramp = new Mesh(new BoxGeometry(.4, height * 1.1, .02).translate(.2, 0, 0), new MeshBasicMaterial({ map: rampTexture() }));
+  ramp.position.z = -DEPTH * .7;
+  const spill = new Mesh(new PlaneGeometry(1.5, 1.2), new MeshBasicMaterial({
+    map: glow, color: LIME, transparent: true, blending: AdditiveBlending, depthWrite: false,
+  }));
+  // Below the ramp, so that bugs stand out against it.
+  spill.position.z = -DEPTH;
+  doorway.add(opening, ramp, spill);
+  body.add(doorway);
   const hot = new Color("#ff2010"), cold = new Color("#000");
 
   /** @param {!Object} boss @param {number} time @param {?Object} ship */
   function update(boss, time, ship) {
     body.scale.setScalar(boss.r);
-    body.rotation.set(Math.sin(time * .6) * .07, Math.sin(time * .45) * .34, 0);
+    // It sways, but turns its side to the player while the backdoor is open.
+    const { door } = boss, sway = Math.sin(time * .45) * .34, open = door?.open ?? 0;
+    body.rotation.set(Math.sin(time * .6) * .07, sway + (-.36 * (door?.side ?? 0) - sway) * open, 0);
+    doorway.visible = open > 0;
+    if (door) {
+      doorway.position.set(door.side * .5, -door.y, 0);
+      opening.scale.y = ramp.scale.y = Math.max(.01, open);
+      // The left ramp is turned rather than mirrored, so its label stays readable.
+      ramp.position.x = door.side < 0 ? -.4 * open : 0;
+      ramp.scale.x = Math.max(.01, open);
+      spill.material.opacity = open * .75;
+    }
     blocks.forEach((block, i) => {
       const { hp, heat, x, y } = boss.blocks[i];
       block.visible = hp > 0;
