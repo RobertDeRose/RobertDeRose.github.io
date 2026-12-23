@@ -173,7 +173,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
    * @param {!Object} state Overrides for the initial position, speed and size.
    */
   function addRock(look, state) {
-    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, z: 0, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
+    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, z: 0, far: 0, inside: false, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
   }
 
   /** Makes a bug stop to aim, then lunge. It turns well while it aims, but hardly during the lunge. */
@@ -183,11 +183,15 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (bug.side) {
       // It walks out of the backdoor first. The slab is turned, so its side is closer than its middle.
       const out = Math.abs(bug.x - boss.x);
-      bug.z = out * .35 - 12 * unit;
+      bug.z = out * .35 - 5 * unit;
+      bug.inside = out < boss.r / 2;
       if (out < boss.r / 2 + bug.r) return;
       Object.assign(bug, { side: 0, dashing: false, clock: .5 });
     }
+    // Then it comes closer.
     bug.z += (55 - bug.z) * (1 - Math.exp(-2.6 * dt));
+    bug.far *= Math.exp(-2.6 * dt);
+    bug.inside = bug.z < 0;
     if ((bug.clock -= dt) <= 0) {
       bug.dashing = !bug.dashing;
       bug.clock = bug.dashing ? .7 + Math.random() * .5 : .4 + Math.random() * .3;
@@ -269,11 +273,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
       });
     } else {
       announce("Kernel panic");
-      // It may come down right where the ship is.
-      if (ship) ship.shield = Math.max(ship.shield, 3);
       tint = PANIC;
       glitch = 1;
-      const r = 175 * unit;
+      const r = Math.max(120 * unit, 86);
       boss = { x: W / 2, y: -r * 1.3, r, hp: EYE_HP, blocks: MODULES.map((module) => ({ ...module, hp: MODULE_HP, heat: 0 })),
         exposed: false, clock: 3, turn: 0, heat: 0, hurt: 0, door: null };
       bossBar.hidden = false;
@@ -398,7 +400,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     for (let i = 0; i < pieces; i++) {
       const angle = turn + TAU * i / pieces;
       addRock(look, { x, y, vx: Math.cos(angle) * 280 * unit, vy: Math.sin(angle) * 280 * unit, a: rock.a,
-        r: rock.r * .7, goal: (look === BUG ? 32 : 24) * unit, cruise: (100 + Math.random() * 80) * unit });
+        r: rock.r * .7, goal: (look === BUG ? 17 : 24) * unit, cruise: (100 + Math.random() * 80) * unit });
     }
   }
 
@@ -423,9 +425,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
    */
   function hatch(x, y, big, side = 0) {
     if (rocks.length >= 7) return;
-    const goal = (big ? 54 : 36) * unit, angle = side ? Math.atan2(0, side) : Math.random() * TAU, speed = (side ? 200 : 40) * unit;
-    addRock(BUG, { x, y, z: -70 * unit, side, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: goal * .8, goal,
-      hp: big ? 4 : 1, big, dashing: Boolean(side), clock: .6, cruise: (big ? 105 : 150) * unit });
+    const goal = (big ? 30 : 20) * unit, angle = side ? Math.atan2(0, side) : Math.random() * TAU, speed = (side ? 110 : 30) * unit;
+    addRock(BUG, { x, y, z: -45 * unit, far: 1, inside: true, side, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: goal * .5, goal,
+      hp: big ? 4 : 1, big, dashing: Boolean(side), clock: .6, cruise: (big ? 100 : 135) * unit });
     report(`BUG: unable to handle request at ${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0")}`);
   }
 
@@ -458,7 +460,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     glitch = .6;
     award(150);
     report(`${module.name}.service: main process exited, code=killed`);
-    addRock(SERVICE, { x, y, vx: Math.cos(angle) * 420 * unit, vy: Math.sin(angle) * 420 * unit, r: 30 * unit, goal: 24 * unit });
+    addRock(SERVICE, { x, y, vx: Math.cos(angle) * 420 * unit, vy: Math.sin(angle) * 420 * unit, r: 18 * unit, goal: 22 * unit });
     hatch(x, y, false);
     if (!boss.exposed && boss.blocks.filter((block) => block.hp > 0).length <= MODULES.length / 2) {
       boss.exposed = true;
@@ -509,9 +511,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
       (inside(0, EYE_Y, 1, .5) ? boss : null);
   }
 
-  /** @return {boolean} Whether a rock reaches a point. Error messages are wide. Bugs still climbing up are out of reach. */
+  /** @return {boolean} Whether a rock reaches a point. Error messages are wide. Bugs inside the slab are out of reach. */
   function touches(rock, x, y, reach) {
-    if (rock.z < 0) return false;
+    if (rock.inside) return false;
     const side = rock.look.message ? rock.r * (rock.look.wide - 1) : 0;
     return Math.hypot(Math.max(0, Math.abs(rock.x - x) - side), rock.y - y) < rock.r * .85 + reach;
   }
@@ -558,7 +560,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     for (const block of boss.blocks) block.heat = Math.max(0, block.heat - dt * 4);
     const ease = 1 - Math.exp(-1.3 * dt), left = boss.blocks.filter((block) => block.hp > 0).length;
     boss.x += (W / 2 + Math.sin(time * .4) * W * .24 - boss.x) * ease;
-    boss.y += (Math.max(H * .38, boss.r * 1.15 + 60) + Math.sin(time * .7) * H * .04 - boss.y) * ease;
+    boss.y += (Math.max(H * .31, boss.r * 1.15 + 70) + Math.sin(time * .7) * H * .04 - boss.y) * ease;
     if (boss.door) stepBackdoor(dt);
     if (boss.clock > 0 || !ship) return;
     // Attacks take turns and speed up as the slab comes apart.
@@ -619,8 +621,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       pulse.x += pulse.vx * dt;
       pulse.y += pulse.vy * dt;
       const { x, y, power } = pulse, reach = 12 * unit;
-      // The slab protects a bug that is still inside.
-      const rock = rocks.find((thing) => touches(thing, x, y, reach) && !(thing.side && boss && bossPart(x, y, 0)));
+      const rock = rocks.find((thing) => touches(thing, x, y, reach));
       const part = !rock && boss ? bossPart(x, y, reach * .5) : null;
       if (!rock && !part) return x > -80 && x < W + 80 && y > -80 && y < H + 80;
       burst(x, y, RED, 6, 340);
@@ -696,13 +697,13 @@ function play(letters, colors, signal, view, tiles, portrait) {
         rock.vy = Math.sin(bend) * v;
       }
       const speed = Math.hypot(rock.vx, rock.vy) || 1;
-      const cruise = rock.side ? 200 * unit : bug ? rock.cruise * (rock.dashing ? 1.9 : .12) : rock.cruise;
+      const cruise = rock.side ? 110 * unit : bug ? rock.cruise * (rock.dashing ? 1.9 : .12) : rock.cruise;
       const scale = (cruise + (speed - cruise) * Math.exp((bug ? -7 : -2.4) * pace)) / speed;
       rock.vx *= scale;
       rock.vy *= scale;
       rock.a = bug ? Math.atan2(rock.vy, rock.vx) : rock.a + rock.va * pace;
       rock.heat = Math.max(0, rock.heat - dt * 3);
-      rock.r += (rock.goal - rock.r) * (1 - Math.exp(-3 * dt));
+      rock.r += (rock.goal * (1 - rock.far / 2) - rock.r) * (1 - Math.exp(-3 * dt));
       move(rock, rock.r * (rock.look.wide ?? 1), pace);
     }
     if (ship) stepShip(dt);
@@ -725,8 +726,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       pickups = pickups.filter((p) => !touched.includes(p));
       touched.forEach(collect);
     }
-    if (ship && !guarded() && (rocks.some((r) => touches(r, ship.x, ship.y, ship.r * .6)) ||
-        (boss && bossPart(ship.x, ship.y, ship.r * .55)))) loseShip();
+    if (ship && !guarded() && rocks.some((r) => r.far < .5 && touches(r, ship.x, ship.y, ship.r * .6))) loseShip();
 
     if (pause > 0) {
       pause -= dt;

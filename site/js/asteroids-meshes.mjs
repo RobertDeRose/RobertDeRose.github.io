@@ -330,12 +330,10 @@ const rampTexture = () => paint(256, 256, (ctx) => {
 export function createMonolith({ modules, width, height, eye }, glow) {
   const DEPTH = .25, body = new Group();
   const black = () => new MeshStandardMaterial({ color: "#030406", metalness: .7, roughness: .3, envMapIntensity: 1.5 });
-  // Light from behind keeps the black slab visible against a dark floor.
-  const halo = new Mesh(new PlaneGeometry(4.2, 5.4), new MeshBasicMaterial({
+  // Light on the floor behind keeps the black slab visible.
+  const halo = new Mesh(new PlaneGeometry(4.6, 6.4), new MeshBasicMaterial({
     map: glow, color: "#5f6fff", transparent: true, opacity: .55, blending: AdditiveBlending, depthWrite: false,
   }));
-  halo.position.z = -.35;
-  body.add(halo);
 
   const geometry = new BoxGeometry(width, height, DEPTH);
   const blocks = modules.map(() => {
@@ -383,7 +381,7 @@ export function createMonolith({ modules, width, height, eye }, glow) {
     body.scale.setScalar(boss.r);
     // It sways, but turns its side to the player while the backdoor is open.
     const { door } = boss, sway = Math.sin(time * .45) * .34, open = door?.open ?? 0;
-    body.rotation.set(Math.sin(time * .6) * .07, sway + (-.36 * (door?.side ?? 0) - sway) * open, 0);
+    body.rotation.set(.16 + Math.sin(time * .6) * .05, sway + (-.36 * (door?.side ?? 0) - sway) * open, 0);
     doorway.visible = open > 0;
     if (door) {
       doorway.position.set(door.side * .5, -door.y, 0);
@@ -407,5 +405,5 @@ export function createMonolith({ modules, width, height, eye }, glow) {
     lens.material.emissiveIntensity = (boss.exposed ? 2 + Math.sin(time * 7) * .4 : 1.15) + boss.heat * 2;
     top.material.emissive.lerpColors(cold, hot, boss.heat * .5);
   }
-  return { body, eye: center, update };
+  return { body, halo, eye: center, update };
 }

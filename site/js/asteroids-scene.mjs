@@ -17,7 +17,8 @@ import glyphs from "./glyphs.mjs";
 
 const TAU = Math.PI * 2;
 const RED = "#ff2438", BACKGROUND = "#070a10", DARK = "#0e1420";
-const FOV = 40, FLOOR = -240, CELL = 38, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
+// The floor tilts by TILT and recedes into the distance while the boss lives.
+const FOV = 40, TILT = .7, FLOOR = -240, CELL = 38, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
 // Each step down trades sharpness, then glow, for speed.
 const QUALITY = [{ ratio: 2, bloom: true }, { ratio: 1, bloom: true }, { ratio: 1, bloom: false }, { ratio: .6, bloom: false }];
 // Tears the picture into shifted rows and splits its colors. It never flashes the whole screen.
@@ -267,7 +268,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const player = cyborg(), boss = createMonolith(monolith, glowTexture);
   const bossEye = glow("#ff1a0a");
-  scene.add(boss.body);
+  scene.add(boss.body, boss.halo);
   const shield = new Mesh(new IcosahedronGeometry(1.45, 1), new MeshBasicMaterial({
     color: "#6f9cff", wireframe: true, transparent: true, blending: AdditiveBlending, depthWrite: false,
   }));
@@ -292,9 +293,21 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const meshes = new Map();
   const dummy = new Object3D(), tint = new Color(), mix = new Color(), from = new Vector3(), to = new Vector3();
-  let W = 1, H = 1, level = 0, slow = 0, shake = 0;
+  let W = 1, H = 1, level = 0, slow = 0, shake = 0, tilt = 0, nearCells = 0, bossDepth = 1;
 
   const place = (/** !Vector3 */ v, /** number */ x, /** number */ y, z = 0) => v.set(x - W / 2, H / 2 - y, z);
+
+  /** @return {number} How far to recede from a height on the screen to the floor. */
+  function floorDepth(y) {
+    const { z } = camera.position, slope = Math.tan(TILT * tilt);
+    return (z - FLOOR + H * (1 - FLOOR / z) / 2 * slope) / (z - (H / 2 - y) * slope);
+  }
+
+  /** Moves something away from the camera without changing where or how large it appears. */
+  function recede(object, depth) {
+    object.position.sub(camera.position).multiplyScalar(depth).add(camera.position);
+    object.scale.multiplyScalar(depth);
+  }
 
   function layFloor() {
     for (const mesh of [plates, rims]) {
@@ -306,6 +319,16 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     const cols = Math.ceil(W * reach / 2 / stepX) + 2, rows = Math.ceil(H * reach / 2 / stepY) + 2;
     for (let row = -rows; row <= rows; row++) {
       for (let col = -cols; col <= cols; col++) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
+    }
+    nearCells = cells.length;
+    // The rest comes into view when the floor tilts around the bottom of the screen.
+    const bottom = H * reach / 2, view = Math.tan(FOV * Math.PI / 360), sin = Math.sin(TILT);
+    const end = 2 * bottom / (Math.cos(TILT) - view * sin);
+    for (let row = -rows; row * stepY < end - bottom + stepY; row++) {
+      const wide = Math.ceil(W / 2 * (reach + Math.max(0, row * stepY + bottom) * sin / camera.position.z) / stepX) + 1;
+      for (let col = -wide; col <= wide; col++) {
+        if (row > rows || Math.abs(col) > cols) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
+      }
     }
     plates = new InstancedMesh(plateGeometry, plateMaterial, cells.length);
     rims = new InstancedMesh(rimGeometry, rimMaterial, cells.length);
@@ -342,11 +365,14 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   /** Raises and lights the floor where ripples pass. */
   function drawFloor(state) {
-    const depth = 1 - FLOOR / camera.position.z, size = Math.max(W, H);
+    const { z } = camera.position, depth = 1 - FLOOR / z, size = Math.max(W, H), bottom = -H * depth / 2;
+    const sin = Math.sin(TILT * tilt), cos = Math.cos(TILT * tilt);
     tint.set(state.tint);
-    cells.forEach(([x, y], i) => {
+    plates.count = rims.count = tilt > .001 ? cells.length : nearCells;
+    for (let i = 0; i < plates.count; i++) {
+      const [x, along] = cells[i], y = bottom + (along - bottom) * cos, back = FLOOR - (along - bottom) * sin;
       // Where this tile appears at the depth of the game.
-      const sx = x / depth + W / 2, sy = H / 2 - y / depth;
+      const near = z / (z - back), sx = x * near + W / 2, sy = H / 2 - y * near;
       let light = .1 + .06 * Math.sin(sx * .006 + sy * .004 + state.time * 1.2), lift = 0;
       mix.copy(tint);
       if (state.ship) light += Math.max(0, 1 - Math.hypot(sx - state.ship.x, sy - state.ship.y) / 220) * .3;
@@ -364,23 +390,29 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
         lift += 60;
         mix.lerp(panic, .8);
       }
-      let spread = 1;
+      let up = 0;
       for (const { axis, at, half, rise, warning } of state.hazards) {
         if (Math.abs((axis === "x" ? sx : sy) - at) > half) continue;
         mix.lerp(warning ? caution : panic, .9);
         light = warning ? .5 + .4 * Math.sin(state.time * 14) ** 2 : 1.6;
-        lift = Math.max(lift, -FLOOR * rise);
-        // Rising tiles come closer, so pull them in to stay over their line.
-        spread = 1 + (1 / depth - 1) * rise;
+        up = Math.max(up, rise);
       }
-      dummy.position.set(x * spread, y * spread, FLOOR + lift);
+      // Rising tiles come closer, so pull them in to stay over their line.
+      const spread = 1 + (near - 1) * up;
+      dummy.position.set(x * spread, (y + sin * lift) * spread, (back + cos * lift) * (1 - up));
+      dummy.rotation.x = -TILT * tilt * (1 - up);
+      dummy.scale.setScalar(1 + (near * depth - 1) * up);
       dummy.updateMatrix();
       plates.setMatrixAt(i, dummy.matrix);
-      dummy.position.z += 1;
+      dummy.position.y += sin;
+      dummy.position.z += cos;
       dummy.updateMatrix();
       rims.setMatrixAt(i, dummy.matrix);
-      rims.setColorAt(i, mix.multiplyScalar(light));
-    });
+      // Distant tiles fade.
+      rims.setColorAt(i, mix.multiplyScalar(light * (up ? 1 : Math.sqrt(near * depth))));
+    }
+    dummy.rotation.x = 0;
+    dummy.scale.setScalar(1);
     plates.instanceMatrix.needsUpdate = rims.instanceMatrix.needsUpdate = rims.instanceColor.needsUpdate = true;
   }
 
@@ -443,7 +475,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
 
   function drawBoss(state) {
-    boss.body.visible = bossEye.visible = Boolean(state.boss);
+    boss.body.visible = boss.halo.visible = bossEye.visible = Boolean(state.boss);
     bossLight.intensity = 0;
     // The kernel panic breaks up the picture for as long as the boss lives.
     glitch.enabled = state.glitch > 0;
@@ -452,12 +484,17 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     if (!state.boss) return;
     place(boss.body.position, state.boss.x, state.boss.y);
     boss.update(state.boss, state.time, state.ship);
+    recede(boss.body, bossDepth);
+    place(boss.halo.position, state.boss.x, state.boss.y);
+    boss.halo.scale.setScalar(state.boss.r);
+    boss.halo.rotation.x = -TILT * tilt;
+    recede(boss.halo, .98 * floorDepth(state.boss.y));
     boss.body.updateMatrixWorld(true);
     boss.eye.getWorldPosition(bossEye.position);
-    bossEye.scale.setScalar(state.boss.r * (state.boss.exposed ? .85 + .12 * Math.sin(state.time * 7) : .42));
+    bossEye.scale.setScalar(state.boss.r * bossDepth * (state.boss.exposed ? .85 + .12 * Math.sin(state.time * 7) : .42));
     bossLight.position.copy(boss.body.position);
-    bossLight.position.z = -110;
-    bossLight.intensity = 4200;
+    bossLight.position.z -= 60;
+    bossLight.intensity = 7000;
   }
 
   /** Keeps one mesh for each rock and title in play. */
@@ -488,6 +525,8 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
         continue;
       }
       mesh.scale.set(thing.r * (thing.look.stretch ?? 1), thing.r, thing.r);
+      // Bugs start out as far away as the boss.
+      if (thing.far) recede(mesh, 1 + (bossDepth - 1) * thing.far);
       if (thing.look.kind === "bug") mesh.userData.crawl(thing, state.time);
       else if (thing.look.message) mesh.rotation.set(Math.sin(state.time * 3) * .12, Math.sin(state.time * 2.3 + thing.va) * .3, 0);
       else mesh.quaternion.setFromAxisAngle(mesh.userData.axis, thing.a);
@@ -545,6 +584,11 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     camera.lookAt(0, 0, 0);
     camera.rotation.z += (Math.random() - .5) * shake * .002;
 
+    tilt += ((state.boss ? 1 : 0) - tilt) * (1 - Math.exp(-1.6 * dt));
+    if (state.boss) {
+      // The boss stands where its foot meets the floor.
+      bossDepth = .95 * floorDepth(state.boss.y + state.boss.r * 1.125);
+    }
     drawFloor(state);
     sync(state);
     drawShip(state, dt);
@@ -557,7 +601,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   /** Levels the camera so the first frame lines up with the page. */
   function center() {
-    camera.position.x = camera.position.y = shake = 0;
+    camera.position.x = camera.position.y = shake = tilt = 0;
     player.head.rotation.set(0, 0, 0);
   }
 
