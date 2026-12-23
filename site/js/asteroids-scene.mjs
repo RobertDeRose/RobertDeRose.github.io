@@ -18,7 +18,7 @@ import glyphs from "./glyphs.mjs";
 const TAU = Math.PI * 2;
 const RED = "#ff2438", BACKGROUND = "#070a10", DARK = "#0e1420";
 // The floor tilts by TILT and recedes into the distance while the boss lives.
-const FOV = 40, TILT = .7, FLOOR = -240, CELL = 38, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
+const FOV = 40, LEAN = .16, TILT = .7, FLOOR = -240, CELL = 38, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
 // Each step down trades sharpness, then glow, for speed.
 const QUALITY = [{ ratio: 2, bloom: true }, { ratio: 1, bloom: true }, { ratio: 1, bloom: false }, { ratio: .6, bloom: false }];
 // Tears the picture into shifted rows and splits its colors. It never flashes the whole screen.
@@ -314,22 +314,42 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       if (mesh) { scene.remove(mesh); mesh.dispose(); }
     }
     cells = [];
-    // The floor is farther away than the page, so it needs a margin to fill the view.
-    const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL, reach = 1 - FLOOR / camera.position.z;
-    const cols = Math.ceil(W * reach / 2 / stepX) + 2, rows = Math.ceil(H * reach / 2 / stepY) + 2;
-    for (let row = -rows; row <= rows; row++) {
-      for (let col = -cols; col <= cols; col++) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
-    }
-    nearCells = cells.length;
-    // The rest comes into view when the floor tilts around the bottom of the screen.
-    const bottom = H * reach / 2, view = Math.tan(FOV * Math.PI / 360), sin = Math.sin(TILT);
-    const end = 2 * bottom / (Math.cos(TILT) - view * sin);
-    for (let row = -rows; row * stepY < end - bottom + stepY; row++) {
-      const wide = Math.ceil(W / 2 * (reach + Math.max(0, row * stepY + bottom) * sin / camera.position.z) / stepX) + 1;
-      for (let col = -wide; col <= wide; col++) {
-        if (row > rows || Math.abs(col) > cols) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
+    const { x, y, z } = camera.position, bottom = -H * (1 - FLOOR / z) / 2, laid = new Map();
+    const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL;
+    // Lay the flat floor first, then the rest that comes into view when it tilts around the bottom of the screen.
+    for (const angle of [0, TILT]) {
+      const sin = Math.sin(angle), cos = Math.cos(angle), edges = [];
+      let first = 0, last = 0;
+      /** Follows a corner of the view to the floor. */
+      const corner = (/** number */ side, /** number */ end) => {
+        const ray = from.set(side, end, .5).unproject(camera).sub(camera.position);
+        const { y: height, z: depth } = camera.position;
+        ray.multiplyScalar(((bottom - height) * sin + (FLOOR - depth) * cos) / (ray.y * sin + ray.z * cos));
+        const along = bottom + (ray.y + height - bottom) / cos;
+        first = Math.min(first, along);
+        last = Math.max(last, along);
+        return [Math.abs(ray.x + camera.position.x), along];
+      };
+      // The camera leans with the ship, so cover all it sees from its farthest corners. The left mirrors the right.
+      for (const up of [-1, 1]) {
+        camera.position.set(W / 2 * LEAN, H / 2 * LEAN * up, z);
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        corner(1, -1);
+        corner(1, 1);
+        edges.push([...corner(-1, -1), ...corner(-1, 1)]);
       }
+      for (let row = Math.floor(first / stepY) - 1; row <= Math.ceil(last / stepY) + 1; row++) {
+        const reach = edges.map(([x1, y1, x2, y2]) => x1 + (x2 - x1) * (row * stepY - y1) / (y2 - y1));
+        const cols = Math.ceil(Math.max(...reach) / stepX) + 1, done = laid.get(row) ?? -1;
+        for (let col = -cols; col <= cols; col++) {
+          if (Math.abs(col) > done) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
+        }
+        laid.set(row, cols);
+      }
+      if (!angle) nearCells = cells.length;
     }
+    camera.position.set(x, y, z);
     plates = new InstancedMesh(plateGeometry, plateMaterial, cells.length);
     rims = new InstancedMesh(rimGeometry, rimMaterial, cells.length);
     rims.setColorAt(0, tint);
@@ -579,8 +599,8 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
     // The camera leans with the player, which shows off the depth.
     const lean = 1 - Math.exp(-2.5 * dt), focus = state.ship ?? { x: W / 2, y: H / 2 };
-    camera.position.x += ((focus.x - W / 2) * .16 - camera.position.x) * lean;
-    camera.position.y += ((H / 2 - focus.y) * .16 - camera.position.y) * lean;
+    camera.position.x += ((focus.x - W / 2) * LEAN - camera.position.x) * lean;
+    camera.position.y += ((H / 2 - focus.y) * LEAN - camera.position.y) * lean;
     camera.lookAt(0, 0, 0);
     camera.rotation.z += (Math.random() - .5) * shake * .002;
 
