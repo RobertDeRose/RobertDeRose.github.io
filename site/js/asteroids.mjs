@@ -114,7 +114,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   let W = 0, H = 0, unit = 1;
   let ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint;
   let deck, broken, diveClock, hazards, glitch;
-  let score, lives, wave, over, pause, time = 0;
+  let score, lives, wave, over, won, pause, time = 0;
   let raf = 0, last = 0;
   const held = new Set();
   let typed = [];
@@ -302,7 +302,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     powersText.replaceChildren();
     score = wave = pause = 0;
     lives = LIVES;
-    over = false;
+    over = won = false;
     help.hidden = false;
     card.replaceChildren();
     showStatus();
@@ -312,8 +312,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
     dialog.focus();
   }
 
-  /** @param {boolean} won */
-  function end(won) {
+  /** Shows the result. The last ship's laser can still win after the ship is gone. */
+  function end() {
     const title = document.createElement("h2"), result = document.createElement("p");
     title.textContent = won ? "Bugs fixed" : "Game over";
     result.textContent = `${score.toLocaleString("en-US")} points`;
@@ -495,7 +495,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     report("hal: Daisy, Daisy...");
     report("system recovered");
     award(2000);
-    over = true;
+    over = won = true;
     pause = 1.6;
   }
 
@@ -555,12 +555,16 @@ function play(letters, colors, signal, view, tiles, portrait) {
   /** @param {number} dt */
   function stepBoss(dt) {
     boss.clock -= dt;
-    boss.hurt -= dt;
     boss.heat = Math.max(0, boss.heat - dt * 5);
     for (const block of boss.blocks) block.heat = Math.max(0, block.heat - dt * 4);
     const ease = 1 - Math.exp(-1.3 * dt), left = boss.blocks.filter((block) => block.hp > 0).length;
+    const { x, y } = boss;
     boss.x += (W / 2 + Math.sin(time * .4) * W * .24 - boss.x) * ease;
     boss.y += (Math.max(H * .31, boss.r * 1.15 + 70) + Math.sin(time * .7) * H * .04 - boss.y) * ease;
+    // The slab can outrun a bug, so it carries the ones that are still on their way out.
+    for (const rock of rocks) {
+      if (rock.side || rock.inside) { rock.x += boss.x - x; rock.y += boss.y - y; }
+    }
     if (boss.door) stepBackdoor(dt);
     if (boss.clock > 0 || !ship) return;
     // Attacks take turns and speed up as the slab comes apart.
@@ -671,7 +675,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
     // Slow time holds back everything but the player.
     const pace = powers.stasis ? dt * .35 : dt;
-    stepDives(dt);
+    stepDives(pace);
     for (const rock of rocks) {
       if (rock.waiting) {
         holdFormation(rock, pace);
@@ -707,7 +711,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
       move(rock, rock.r * (rock.look.wide ?? 1), pace);
     }
     if (ship) stepShip(dt);
-    if (boss) stepBoss(pace);
+    if (boss) {
+      // Slow time doesn't slow the laser, so the eye must be ready for the next pulse as usual.
+      boss.hurt -= dt;
+      stepBoss(pace);
+    }
     stepHazards(pace);
     glitch = Math.max(boss ? .14 : 0, glitch - dt * 1.4);
     stepPulses(dt);
@@ -731,7 +739,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (pause > 0) {
       pause -= dt;
       if (pause > 0) return;
-      if (over) end(lives > 0);
+      if (over) end();
       else if (!ship) launchShip();
     }
     if (!over && !boss && !rocks.length) startWave();
