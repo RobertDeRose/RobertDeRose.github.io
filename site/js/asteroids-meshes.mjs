@@ -1,8 +1,8 @@
 // Models for the easter egg that are built in code, and the helpers that shape and paint them.
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, CapsuleGeometry, Color, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry,
-  Vector3,
+  AdditiveBlending, BoxGeometry, CanvasTexture, CatmullRomCurve3, Color, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace,
+  TorusGeometry, TubeGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -71,36 +71,211 @@ export function slab(width, height, depth, bevel) {
   return geometry;
 }
 
-/** @return {!CapsuleGeometry} A limb between two points. */
-function limb(from, to, radius) {
-  const a = new Vector3(...from), b = new Vector3(...to), along = b.clone().sub(a);
-  return new CapsuleGeometry(radius, along.length(), 3, 6)
-    .applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along.normalize()))
-    .translate(...a.add(b).multiplyScalar(.5).toArray());
+/** @return {!TubeGeometry} A curved limb through some points that narrows from one radius to another. */
+function limb(points, thick, thin) {
+  const SEGMENTS = 18, SIDES = 8;
+  const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, "catmullrom", .3);
+  const geometry = new TubeGeometry(curve, SEGMENTS, 1, SIDES), { position } = geometry.attributes, v = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const t = Math.floor(i / (SIDES + 1)) / SEGMENTS, center = curve.getPointAt(t);
+    v.fromBufferAttribute(position, i).sub(center).multiplyScalar(thick + (thin - thick) * t).add(center);
+    position.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geometry;
 }
 
 /** @return {!SphereGeometry} An ellipsoid. */
-const blob = (x, y, z, rx, ry, rz) => new SphereGeometry(1, 16, 12).scale(rx, ry, rz).translate(x, y, z);
+const blob = (x, y, z, rx, ry, rz) => new SphereGeometry(1, 28, 20).scale(rx, ry, rz).translate(x, y, z);
 
-/** A beetle that faces right, as a dark shell and its glowing parts. */
-export function bugGeometry() {
-  const shell = [
-    blob(-.3, .23, .12, .62, .3, .34), blob(-.3, -.23, .12, .62, .3, .34),
-    blob(.38, 0, .06, .28, .36, .26), blob(.7, 0, 0, .2, .24, .18),
-  ];
-  const glow = [
-    blob(-.3, 0, .1, .64, .07, .36), blob(.8, .14, .1, .08, .08, .08), blob(.8, -.14, .1, .08, .08, .08),
-  ];
-  for (const side of [-1, 1]) {
-    for (const [hip, foot] of [[.4, .75], [.05, .1], [-.35, -.7]]) {
-      const knee = [(hip + foot) / 2, side * .68, .22];
-      glow.push(limb([hip, side * .25, 0], knee, .05), limb(knee, [foot, side * 1.02, -.3], .04));
-    }
-    // Mandibles and feelers.
-    shell.push(limb([.82, side * .12, 0], [1.08, side * .16, 0], .045), limb([1.08, side * .16, 0], [1.2, side * .04, 0], .03));
-    glow.push(limb([.78, side * .1, .12], [1.2, side * .5, .3], .016));
+// Half the width of the square picture that covers a bug from above.
+const BUG_REACH = 1.3;
+
+/** Wraps a part of a bug in the picture of its back. */
+function fromAbove(geometry) {
+  const { position, uv } = geometry.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, position.getX(i) / BUG_REACH / 2 + .5, position.getY(i) / BUG_REACH / 2 + .5);
   }
-  return mergeGeometries([mergeGeometries(shell), mergeGeometries(glow)], true);
+  return geometry;
+}
+
+/** Bends a part's outline, seen from above, into plates of armor. */
+function armor(geometry, bend) {
+  const { position } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) position.setXY(i, ...bend(position.getX(i), position.getY(i)));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Paints the back of a beetle that faces right. */
+const beetleTexture = () => paint(512, 512, (ctx) => {
+  const LIME = "#b8ff1a", ARMOR = "#0a3a1c", BLACK = "#020a05";
+  ctx.scale(256 / BUG_REACH, 256 / BUG_REACH);
+  ctx.translate(BUG_REACH, BUG_REACH);
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(-BUG_REACH, -BUG_REACH, BUG_REACH * 2, BUG_REACH * 2);
+  const back = ctx.createLinearGradient(-1.15, 0, .2, 0);
+  back.addColorStop(0, "#1c8a2c");
+  back.addColorStop(1, ARMOR);
+  ctx.fillStyle = back;
+  ctx.fillRect(-1.3, -.8, 1.46, 1.6);
+  ctx.lineJoin = "miter";
+  ctx.strokeStyle = ctx.fillStyle = LIME;
+  for (const side of [-1, 1]) {
+    // Bright edges and jagged bands on the wing cases.
+    ctx.lineWidth = .11;
+    ctx.beginPath();
+    ctx.moveTo(.14, side * .5);
+    ctx.bezierCurveTo(-.3, side * .62, -.85, side * .46, -1.16, side * .02);
+    ctx.stroke();
+    for (const [x, width] of [[-.12, .1], [-.46, .085], [-.76, .06]]) {
+      ctx.beginPath();
+      ctx.moveTo(x, side * .07);
+      ctx.lineTo(x - .12, side * .2);
+      ctx.lineTo(x - .02, side * .3);
+      ctx.lineTo(x - .12, side * .6);
+      ctx.lineTo(x - .12 - width, side * .6);
+      ctx.lineTo(x - .04 - width, side * .3);
+      ctx.lineTo(x - .16 - width, side * .2);
+      ctx.fill();
+    }
+    // Two false eyes on the neck shield.
+    ctx.lineWidth = .06;
+    ctx.beginPath();
+    ctx.moveTo(.1, side * .44);
+    ctx.lineTo(.3, side * .4);
+    ctx.lineTo(.5, side * .24);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(.18, side * .1);
+    ctx.lineTo(.42, side * .1);
+    ctx.lineTo(.24, side * .28);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(.6, side * .03);
+    ctx.lineTo(.8, side * .1);
+    ctx.lineTo(.62, side * .15);
+    ctx.fill();
+  }
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(-1.3, -.022, 1.46, .044);
+});
+
+/**
+ * Prepares a beetle that faces right.
+ * @param {!CanvasTexture} glow Soft round light.
+ * @return {function(!Color): !Group} Builds one. Its "crawl" function poses it.
+ */
+export function beetles(glow) {
+  const skin = beetleTexture();
+  // The neck shield is broad and flat, with swept back corners. The head is a wedge.
+  const front = fromAbove(mergeGeometries([
+    armor(blob(0, 0, 0, .27, .45, .24), (x, y) => [x - Math.abs(y) ** 2 * .5, y * (1 - x * .9)]).translate(.32, 0, .1),
+    armor(blob(0, 0, 0, .21, .27, .17), (x, y) => [x, y * (1 - x * 1.1)]).translate(.63, 0, .07),
+  ]));
+  const belly = blob(-.46, 0, -.08, .56, .42, .16);
+  // One wing case, broad at the shoulders and pointed at the tail. Its flat inner side meets the other one.
+  const wing = fromAbove(armor(blob(0, 0, 0, .67, .54, .3), (x, y) => [x, Math.max(0, y) * (1 + x * .42)]).translate(-.49, 0, .1));
+  const other = wing.clone().scale(1, -1, 1);
+  // Mirroring turns the triangles inside out.
+  other.index.array.forEach((v, i, index) => { if (i % 3 === 1) { index[i] = index[i + 1]; index[i + 1] = v; } });
+  other.computeVertexNormals();
+  fromAbove(other);
+  const jaw = mergeGeometries([
+    limb([[.74, .1, .04], [.95, .3, .06], [1.16, .27, .05], [1.28, .06, .03]], .075, .012),
+    limb([[1.03, .29, .06], [1.09, .2, .06], [1.1, .13, .05]], .04, .01),
+  ]);
+  const eyes = mergeGeometries([blob(.68, .19, .13, .11, .075, .09).rotateZ(-.06), blob(.68, -.19, .13, .11, .075, .09).rotateZ(.06)]);
+  const feeler = limb([[.74, .14, .14], [.92, .46, .3], [1.12, .62, .26], [1.3, .66, .16]], .022, .014);
+  // Hip, then the knee, ankle and toe relative to it.
+  const legs = [
+    [[.36, .32, 0], [.16, .3, .2], [.42, .5, -.04], [.62, .6, -.26]],
+    [[.02, .4, 0], [.02, .38, .22], [-.04, .68, -.02], [.02, .92, -.26]],
+    [[-.3, .38, 0], [-.18, .34, .22], [-.5, .56, -.02], [-.78, .7, -.26]],
+  ].map(([hip, knee, ankle, toe]) => ({ hip, geometry: mergeGeometries([
+    limb([[0, 0, 0], knee.map((v) => v * .6), knee], .07, .05),
+    limb([knee, ankle, toe], .06, .012),
+    blob(...knee, .056, .056, .056),
+    // A spur behind each knee.
+    limb([knee, [knee[0] - .05, knee[1] + .04, knee[2] + .1], [knee[0] - .14, knee[1] + .06, knee[2] + .16]], .045, .006),
+  ]) }));
+  const halo = new PlaneGeometry(3.7, 3.4);
+
+  return (color) => {
+    const bug = new Group(), body = new Group();
+    bug.add(body);
+    const shell = new MeshStandardMaterial({ map: skin, emissiveMap: skin, emissive: "#fff", emissiveIntensity: .5,
+      metalness: .5, roughness: .28 });
+    const limbs = new MeshStandardMaterial({ color: "#6fc414", emissive: color, emissiveIntensity: .3, metalness: .4, roughness: .35 });
+    const horn = new MeshStandardMaterial({ color: "#b9cf86", emissive: color, emissiveIntensity: .16, metalness: .5, roughness: .3 });
+    const eye = new MeshStandardMaterial({ color: "#c00", emissive: "#f00800", emissiveIntensity: 1.1, roughness: .15 });
+    const inside = new MeshStandardMaterial({ color: "#c22a00", emissive: "#ff3c00", emissiveIntensity: .9, roughness: .5 });
+    const add = (/** !Object3D */ parent, /** !BufferGeometry */ geometry, /** !Material */ material) => {
+      const mesh = new Mesh(geometry, material);
+      parent.add(mesh);
+      return mesh;
+    };
+    const light = add(bug, halo, new MeshBasicMaterial({ map: glow, color: "#4dff1c", transparent: true, opacity: .38,
+      blending: AdditiveBlending, depthWrite: false }));
+    light.position.z = -.5;
+    add(body, front, shell);
+    add(body, eyes, eye);
+    add(body, belly, inside);
+    // Wing cases and jaws hinge where they meet the body.
+    const hinge = (/** !BufferGeometry */ geometry, /** !Material */ material, /** number */ x, /** number */ y) => {
+      const joint = new Group();
+      joint.position.set(x, y, 0);
+      add(joint, geometry, material).position.set(-x, -y, 0);
+      body.add(joint);
+      return joint;
+    };
+    const wings = [hinge(wing, shell, .1, .12), hinge(other, shell, .1, -.12)];
+    const sides = [1, -1].map((side) => {
+      const half = new Group();
+      half.scale.y = side;
+      body.add(half);
+      const bite = new Group();
+      bite.position.set(.74, .1, 0);
+      add(bite, jaw, horn).position.set(-.74, -.1, 0);
+      half.add(bite);
+      const antenna = add(half, feeler, limbs);
+      const walk = legs.map(({ hip, geometry }) => {
+        const leg = add(half, geometry, limbs);
+        leg.position.set(...hip);
+        return leg;
+      });
+      return { bite, antenna, walk };
+    });
+    let open = 0, last = 0;
+
+    /**
+     * @param {!Object} state Heading, distance walked and whether it is about to lunge.
+     * @param {number} time
+     */
+    function crawl({ a, steps, dashing }, time) {
+      bug.rotation.z = -a;
+      open += ((dashing ? 0 : 1) - open) * (1 - Math.exp(-11 * (time - last)));
+      last = time;
+      // Three legs carry it while the other three swing forward.
+      sides.forEach(({ bite, antenna, walk }, s) => {
+        walk.forEach((leg, i) => {
+          const phase = steps * 5 + ((i + s) % 2) * Math.PI;
+          leg.rotation.z = Math.sin(phase) * .34;
+          leg.rotation.x = Math.max(0, Math.cos(phase)) * .4;
+        });
+        bite.rotation.z = open * .34 + Math.sin(time * 9 + s) * .05;
+        antenna.rotation.z = Math.sin(time * 5 + s * 2) * .07;
+      });
+      wings.forEach((joint, i) => {
+        const side = i ? -1 : 1;
+        joint.rotation.z = -side * open * (.36 + Math.sin(time * 60) * .03);
+        joint.rotation.x = side * open * .3;
+      });
+      body.rotation.set(Math.sin(steps * 5) * .07, -.12 - open * .1, Math.sin(steps * 5) * .04);
+    }
+    bug.userData = { crawl, materials: [shell, limbs, horn, eye, inside, light.material] };
+    return bug;
+  };
 }
 
 /** Paints a lens that glows from a small yellow center out to a black rim. */

@@ -12,7 +12,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { bugGeometry, createMonolith, drawImage, hexagon, paint, slab, solid } from "./asteroids-meshes.mjs";
+import { beetles, createMonolith, drawImage, hexagon, paint, slab, solid } from "./asteroids-meshes.mjs";
 import glyphs from "./glyphs.mjs";
 
 const TAU = Math.PI * 2;
@@ -186,11 +186,12 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     ctx.fillText(project.powerup.label.toUpperCase(), 384, 222, 740);
   })]));
 
-  const bug = bugGeometry(), slabs = new Map(), errors = new Map();
+  const beetle = beetles(glowTexture), slabs = new Map(), errors = new Map();
 
   /** @param {!Object} look Letter, project, bug, error message or loose module. */
   function rockMesh(look) {
     const color = new Color(look.color);
+    if (look.kind === "bug") return heatable(beetle(color));
     let geometry = hexGeometry, face, side;
     if (look.text) {
       if (!letters.has(look.text)) letters.set(look.text, letterGeometry(look.text));
@@ -200,11 +201,6 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       side = look.outline
         ? new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .75, metalness: .2, roughness: .4 })
         : new MeshStandardMaterial({ color: "#8fa3c8", metalness: .8, roughness: .28 });
-    } else if (look.kind === "bug") {
-      geometry = bug;
-      // Bright all over, because bugs are small and the arena is busy.
-      face = new MeshStandardMaterial({ color: "#5fae1c", emissive: color, emissiveIntensity: .32, metalness: .55, roughness: .3 });
-      side = new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.9 });
     } else if (look.kind) {
       if (!slabs.has(look.kind)) slabs.set(look.kind, look.message ? slab(2 * look.wide, 2, .5, .08) : slab(.9, 2, .25, .05));
       geometry = slabs.get(look.kind);
@@ -228,18 +224,24 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       side = new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .8, metalness: .5, roughness: .3 });
     }
     const mesh = new Mesh(geometry, [face, side]);
-    mesh.userData = { glow: [face, side].map((m) => ({ color: m.emissive.clone(), strength: m.emissiveIntensity })),
+    mesh.userData = { materials: [face, side],
       axis: new Vector3(Math.random() - .5, Math.random() - .5, look.text ? .6 : 1.6).normalize() };
+    return heatable(mesh);
+  }
+
+  /** Remembers how a mesh glows when it is cool. */
+  function heatable(mesh) {
+    mesh.userData.glow = mesh.userData.materials.filter((material) => material.emissive)
+      .map((material) => ({ material, color: material.emissive.clone(), strength: material.emissiveIntensity }));
     return mesh;
   }
 
   /** Heats a mesh toward glowing red. */
   function heat(mesh, amount) {
-    mesh.material.forEach((material, i) => {
-      const { color, strength } = mesh.userData.glow[i];
+    for (const { material, color, strength } of mesh.userData.glow) {
       material.emissive.copy(color).lerp(hot, amount);
       material.emissiveIntensity = strength + (1.6 - strength) * amount;
-    });
+    }
   }
   const hot = new Color(RED);
 
@@ -465,7 +467,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     for (const [thing, mesh] of meshes) {
       if (current.has(thing)) continue;
       scene.remove(mesh);
-      for (const material of [mesh.material].flat()) material.dispose();
+      for (const material of mesh.userData.materials ?? [mesh.material]) material.dispose();
       meshes.delete(thing);
     }
     for (const thing of things) {
@@ -487,7 +489,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
         continue;
       }
       mesh.scale.set(thing.r * (thing.look.stretch ?? 1), thing.r, thing.r);
-      if (thing.look.kind === "bug") mesh.rotation.set(0, 0, -thing.a + Math.sin(state.time * 22 + thing.va * 9) * .12);
+      if (thing.look.kind === "bug") mesh.userData.crawl(thing, state.time);
       else if (thing.look.message) mesh.rotation.set(Math.sin(state.time * 3) * .12, Math.sin(state.time * 2.3 + thing.va) * .3, 0);
       else mesh.quaternion.setFromAxisAngle(mesh.userData.axis, thing.a);
       heat(mesh, thing.heat);

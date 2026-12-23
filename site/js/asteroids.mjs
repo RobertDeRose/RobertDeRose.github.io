@@ -172,7 +172,17 @@ function play(letters, colors, signal, view, tiles, portrait) {
    * @param {!Object} state Overrides for the initial position, speed and size.
    */
   function addRock(look, state) {
-    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, cruise: (60 + Math.random() * 65) * unit, ...state });
+    rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
+  }
+
+  /** Makes a bug stop to aim, then lunge. It turns well while it aims, but hardly during the lunge. */
+  function crawl(bug, dt) {
+    if ((bug.clock -= dt) <= 0) {
+      bug.dashing = !bug.dashing;
+      bug.clock = bug.dashing ? .7 + Math.random() * .5 : .4 + Math.random() * .3;
+    }
+    bug.chase = bug.dashing ? .9 : 5;
+    bug.steps += Math.hypot(bug.vx, bug.vy) * dt / bug.r;
   }
 
   /** @return {!Object} Where a letter belongs when the name lines up across the top. */
@@ -377,8 +387,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const pieces = look.powerup ? 3 : 2, turn = Math.random() * TAU;
     for (let i = 0; i < pieces; i++) {
       const angle = turn + TAU * i / pieces;
-      addRock(look, { x, y, vx: Math.cos(angle) * 280 * unit, vy: Math.sin(angle) * 280 * unit, a: rock.a, chase: rock.chase,
-        r: rock.r * .7, goal: 24 * unit, cruise: (100 + Math.random() * 80) * unit });
+      addRock(look, { x, y, vx: Math.cos(angle) * 280 * unit, vy: Math.sin(angle) * 280 * unit, a: rock.a,
+        r: rock.r * .7, goal: (look === BUG ? 32 : 24) * unit, cruise: (100 + Math.random() * 80) * unit });
     }
   }
 
@@ -401,7 +411,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (rocks.length >= 7) return;
     const angle = Math.random() * TAU;
     addRock(BUG, { x, y, vx: Math.cos(angle) * 200 * unit, vy: Math.sin(angle) * 200 * unit, r: 5 * unit,
-      goal: (big ? 54 : 36) * unit, hp: big ? 4 : 1, big, chase: 2, cruise: (big ? 105 : 150) * unit });
+      goal: (big ? 54 : 36) * unit, hp: big ? 4 : 1, big, cruise: (big ? 105 : 150) * unit });
     report(`BUG: unable to handle request at ${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0")}`);
   }
 
@@ -636,6 +646,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
           Object.assign(rock, { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, cruise: 260 * unit });
         }
       }
+      const bug = rock.look === BUG;
+      if (bug) crawl(rock, pace);
       // Diving letters and bugs bend toward the ship, but not enough to follow a sharp turn.
       const agility = rock.hunt > 0 ? 1.5 : rock.chase;
       if (agility && ship) {
@@ -646,10 +658,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
         rock.vy = Math.sin(bend) * v;
       }
       const speed = Math.hypot(rock.vx, rock.vy) || 1;
-      const scale = (rock.cruise + (speed - rock.cruise) * Math.exp(-2.4 * pace)) / speed;
+      const cruise = bug ? rock.cruise * (rock.dashing ? 1.9 : .12) : rock.cruise;
+      const scale = (cruise + (speed - cruise) * Math.exp((bug ? -7 : -2.4) * pace)) / speed;
       rock.vx *= scale;
       rock.vy *= scale;
-      rock.a = rock.chase ? Math.atan2(rock.vy, rock.vx) : rock.a + rock.va * pace;
+      rock.a = bug ? Math.atan2(rock.vy, rock.vx) : rock.a + rock.va * pace;
       rock.heat = Math.max(0, rock.heat - dt * 3);
       rock.r += (rock.goal - rock.r) * (1 - Math.exp(-3 * dt));
       move(rock, rock.r * (rock.look.wide ?? 1), pace);
