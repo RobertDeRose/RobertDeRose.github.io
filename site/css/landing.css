@@ -153,7 +153,7 @@ html:not(.projects-ready) .comb {
 .card p { margin: 12px 0 26px; font: 18px var(--mono); }
 .card small { margin-top: 22px; font: 12px var(--mono); color: var(--muted); }
 .card div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; pointer-events: auto; }
-@media (max-height: 650px) { .ghost, .hint { display: none; } }
+@media (max-height: 650px) { .ghost, .hint { display: none; } .terminal { margin-bottom: 13px; font-size: min(18px, 5cqi); } }
 /* Short or narrow screens and reduced motion: an ordinary vertical page over the lattice. */
 @media (max-width: 760px), (max-height: 519px), (prefers-reduced-motion: reduce) {
   html { scroll-snap-type: none; }

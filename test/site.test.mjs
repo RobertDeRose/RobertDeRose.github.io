@@ -353,6 +353,11 @@ test("Enter on the focused name starts the game", async (t) => {
   assert.equal(await terminal.textContent(), "");
   await page.keyboard.press("Shift+Tab");
   await page.getByText("Do you want to play a game?").waitFor();
+  for (const height of [520, 550, 900]) {
+    await page.setViewportSize({ width: 1366, height });
+    const box = await terminal.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height < (await name.boundingBox()).y, `The question is cut off at a height of ${height}`);
+  }
   await page.keyboard.press("Tab");
   assert.equal(await terminal.textContent(), "");
 
