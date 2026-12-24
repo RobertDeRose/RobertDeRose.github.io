@@ -664,6 +664,31 @@ test("a new countdown has its own time, however long an earlier one has waited",
   await page.locator("dialog.game").waitFor();
 });
 
+test("a game that is ready does not start once its time is up", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.clock.install();
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+  await name.hover();
+  await game.waitFor();
+  await page.keyboard.press("Escape");
+  await restored(page);
+  await page.waitForTimeout(500);
+  await page.mouse.move(0, 0);
+  await name.hover();
+  await page.waitForTimeout(500);
+  // A hidden tab draws no frames, so the next one can come long after the last.
+  await page.clock.fastForward(16000);
+  await page.waitForTimeout(500);
+  assert.equal(await game.count(), 0);
+  await page.mouse.move(0, 0);
+  await name.hover();
+  await game.waitFor();
+});
+
 test("losing the graphics context settles the name and the next hover starts afresh", async (t) => {
   const { build, dist } = fixture(t);
   build(false);

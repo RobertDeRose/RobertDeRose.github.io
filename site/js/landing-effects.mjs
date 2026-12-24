@@ -198,12 +198,12 @@ export function animateName(colors) {
   /** @param {number} now */
   function shake(now) {
     if (state !== "shaking") return;
+    // The game keeps loading, so the next hover or Enter may find it ready.
+    if (now - start > PATIENCE) return giveUp();
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
     if (k > .2 && !loading) prepare();
     if (k >= 1 && play) return launch();
-    // The game keeps loading, so the next hover or Enter may find it ready.
-    if (now - start > PATIENCE) return giveUp();
     raf = requestAnimationFrame(shake);
   }
   /** Loads the game. If that fails, a countdown that began in the meantime tries again. */
