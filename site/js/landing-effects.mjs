@@ -176,7 +176,7 @@ export function animateName(colors) {
   terminal.setAttribute("role", "status");
   h1.after(terminal);
   const FUSE = 3000;
-  let state = "idle", start = 0, raf = 0, asking = 0;
+  let state = "idle", starter = "", start = 0, raf = 0, asking = 0;
   let loading = null, play = null, session = null;
   const timers = [];
 
@@ -242,9 +242,14 @@ export function animateName(colors) {
       rest();
     }, 1000 + chars.length * 60));
   }
-  /** Starts to shake the name, unless it must stay still. */
-  function ignite() {
+  /**
+   * Starts to shake the name, unless it must stay still.
+   * @param {string} by What started it, "key" or "pointer". Only that can stop it, but Enter takes over from a pointer.
+   */
+  function ignite(by) {
     if (!ctx || reduced) return;
+    starter = by;
+    if (state === "shaking") return;
     state = "shaking"; start = performance.now();
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);
@@ -275,17 +280,17 @@ export function animateName(colors) {
     if (h1.tabIndex === 0) asking = setTimeout(ask, FUSE);
   });
   h1.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.repeat && (state === "idle" || state === "spent")) ignite();
+    if (event.key === "Enter" && !event.repeat && state !== "playing") ignite("key");
   });
   h1.addEventListener("blur", () => {
     hush();
-    if (state === "shaking" && !h1.matches(":hover")) reset(true);
+    if (state === "shaking" && starter === "key") reset(true);
   });
   h1.addEventListener("pointerenter", () => {
-    if (state === "idle") ignite();
+    if (state === "idle") ignite("pointer");
   });
   h1.addEventListener("pointerleave", () => {
     if (state === "spent") state = "idle";
-    if (state === "shaking") reset(true);
+    if (state === "shaking" && starter === "pointer") reset(true);
   });
 }

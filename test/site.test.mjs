@@ -338,13 +338,15 @@ test("Enter on the focused name starts the game", async (t) => {
 
   await page.keyboard.press("Tab");
   assert.ok(await focused());
-  // Moving on stops the countdown.
+  // Moving on stops the countdown, even with the pointer on the name.
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("h1 .ch").style.transform);
+  await name.hover();
   await page.keyboard.press("Tab");
   await restored(page);
   await page.waitForTimeout(3500);
   assert.equal(await game.count(), 0);
+  await page.mouse.move(0, 0);
 
   // The question waits for the focus to rest on the name, and goes away with it.
   const terminal = page.locator(".terminal");
@@ -355,8 +357,12 @@ test("Enter on the focused name starts the game", async (t) => {
   assert.equal(await terminal.textContent(), "");
 
   await page.keyboard.press("Shift+Tab");
-  for (let visit = 0; visit < 2; visit++) {
+  for (const hovered of [false, true]) {
+    if (hovered) await name.hover();
     await page.keyboard.press("Enter");
+    // The pointer cannot stop what Enter has started.
+    await name.hover();
+    await page.mouse.move(0, 0);
     await game.waitFor();
     await page.keyboard.press("Escape");
     await restored(page);
