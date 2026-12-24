@@ -110,7 +110,7 @@ opens the print dialog with the print stylesheet.
   with the first click or key, since browsers block it before that, and M mutes
   it. Esc or the Exit button returns to the page. Reduced motion leaves the name
   still and out of the tab order, and the name settles if the browser cannot run
-  WebGL.
+  WebGL or the game takes more than 15 seconds to start.
 - `site/js/asteroids.mjs` runs the game over the page.
   `site/js/asteroids-rules.mjs` holds the waves and each step,
   `site/js/asteroids-ship.mjs` the ship, `site/js/asteroids-boss.mjs` the

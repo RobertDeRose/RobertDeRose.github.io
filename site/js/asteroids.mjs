@@ -21,13 +21,12 @@ import projects from "./projects.mjs";
 const FG = "#eef2fa";
 
 /**
- * Waits until an image has loaded or failed, since textures are painted only once. Rejects if it hangs.
+ * Waits until an image has loaded or failed, since textures are painted only once.
  * @param {!HTMLImageElement} image
  * @return {(boolean|!Promise)}
  */
-const settled = (image) => image.complete || new Promise((resolve, reject) => {
+const settled = (image) => image.complete || new Promise((resolve) => {
   for (const type of ["load", "error"]) image.addEventListener(type, resolve, { once: true });
-  setTimeout(() => reject(new Error("An image took too long to load")), 10000);
 });
 
 /**

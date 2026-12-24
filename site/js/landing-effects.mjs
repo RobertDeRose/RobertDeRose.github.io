@@ -175,7 +175,8 @@ export function animateName(colors) {
   terminal.className = "terminal";
   terminal.setAttribute("role", "status");
   h1.after(terminal);
-  const FUSE = 3000;
+  // How long the name shakes before the game may start, and at most.
+  const FUSE = 3000, PATIENCE = 15000;
   let state = "idle", starter = "", start = 0, raf = 0, asking = 0;
   let loading = null, play = null, session = null;
   const timers = [];
@@ -199,9 +200,21 @@ export function animateName(colors) {
     if (state !== "shaking") return;
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
-    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors, discard, () => state === "shaking")).then((start) => { play = start; }).catch(fail);
+    if (k > .2 && !loading) prepare();
     if (k >= 1 && play) return launch();
+    // The game keeps loading, so the next hover or Enter may find it ready.
+    if (now - start > PATIENCE) return giveUp();
     raf = requestAnimationFrame(shake);
+  }
+  /** Loads the game. If that fails, a countdown that began in the meantime tries again. */
+  function prepare() {
+    const asked = start;
+    loading = import("./asteroids.mjs").then((game) => game.load(chars, colors, discard, () => state === "shaking"))
+      .then((ready) => { play = ready; })
+      .catch(() => {
+        loading = null;
+        if (state === "shaking" && start === asked) giveUp();
+      });
   }
   function launch() {
     state = "playing";
@@ -217,10 +230,8 @@ export function animateName(colors) {
   function discard() {
     loading = play = null;
   }
-  /** Settles the name if the game cannot load, or was not wanted anymore. The next hover or Enter tries again. */
-  function fail() {
-    loading = null;
-    if (state !== "shaking") return;
+  /** Settles the name without a game. The next hover or Enter tries again. */
+  function giveUp() {
     reset(true);
     rest();
   }

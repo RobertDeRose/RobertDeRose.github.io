@@ -611,25 +611,57 @@ test("the game waits for the portrait", async (t) => {
   await page.locator("dialog.game").waitFor();
 });
 
-test("the name settles if the portrait hangs and the next hover tries again", async (t) => {
+for (const [what, path] of [["portrait", "img/robborg.webp"], ["game", "js/asteroids.mjs"]]) {
+  test(`the name settles if the ${what} hangs and the next hover tries again`, async (t) => {
+    const { build, dist } = fixture(t);
+    build(false);
+    const page = await openSite(t, dist);
+    page.setDefaultTimeout(30000);
+    await page.clock.install();
+    const file = Promise.withResolvers();
+    await page.route(`**/${path}`, async (route) => {
+      await file.promise;
+      await route.fallback();
+    });
+    await page.goto("http://site.test/index.html", { waitUntil: "domcontentloaded" });
+    const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+    await name.hover();
+    await page.waitForTimeout(1500);
+    await page.clock.fastForward(15000);
+    await page.waitForSelector("h1 .ch.settle");
+    assert.equal(await game.count(), 0);
+    file.resolve();
+    await page.mouse.move(0, 0);
+    await name.hover();
+    await game.waitFor();
+  });
+}
+
+test("a new countdown has its own time, however long an earlier one has waited", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
   page.setDefaultTimeout(30000);
+  await page.clock.install();
   const image = Promise.withResolvers();
   await page.route("**/img/robborg.webp", async (route) => {
     await image.promise;
     await route.fallback();
   });
   await page.goto("http://site.test/index.html", { waitUntil: "domcontentloaded" });
-  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+  const name = page.locator(".intro h1");
   await name.hover();
-  await page.waitForSelector("h1 .ch.settle");
-  assert.equal(await game.count(), 0);
-  image.resolve();
+  await page.waitForTimeout(1500);
+  await page.clock.fastForward(8000);
   await page.mouse.move(0, 0);
+  await restored(page);
   await name.hover();
-  await game.waitFor();
+  await page.waitForTimeout(500);
+  await page.clock.fastForward(10000);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("h1 .ch.settle").count(), 0);
+  image.resolve();
+  await page.locator("dialog.game").waitFor();
 });
 
 test("losing the graphics context settles the name and the next hover starts afresh", async (t) => {
