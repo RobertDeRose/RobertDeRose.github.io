@@ -5,6 +5,8 @@ import {
   UniformsLib, UniformsUtils, Vector3, Vector4,
 } from "three";
 
+/** @import {Game} from "./asteroids-world.mjs" */
+
 // The floor lies DROP below the game, and tilts by TILT into the distance while the boss lives.
 const CELL = 38, DROP = 240, TILT = .7, MAX_RIPPLES = 64, MAX_LINES = 8;
 // The floor ends here on each side. Windows more than about ten times wider than tall could see farther, but would need
@@ -138,7 +140,7 @@ function tileGeometry() {
  * @param {!PerspectiveCamera} camera
  * @param {number} lean How far the camera follows the ship, as a share of the ship's distance from the center.
  * @param {string} alarm Color of panicking tiles.
- * @return {{mesh: !Mesh, lay: function(number, number), update: function(!Object, number), depth: function(number, number): number,
+ * @return {{mesh: !Mesh, lay: function(number, number), update: function(!Game, number), depth: function(number, number): number,
  *     slope: function(number): number}} A tilt runs from zero, flat, to one. "slope" turns it into an angle.
  */
 export function createFloor(scene, camera, lean, alarm) {
@@ -222,7 +224,7 @@ export function createFloor(scene, camera, lean, alarm) {
   }
 
   /**
-   * @param {!Object} state Game state.
+   * @param {!Game} state
    * @param {number} tilt From zero, flat, to one.
    */
   function update({ time, tint, ship, boss, ripples, hazards }, tilt) {

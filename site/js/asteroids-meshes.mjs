@@ -5,8 +5,9 @@ import {
   TorusGeometry, TubeGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { TAU } from "./asteroids-world.mjs";
 
-const TAU = Math.PI * 2;
+/** @import {Boss, Rock, Ship} from "./asteroids-world.mjs" */
 
 /**
  * @param {number} width
@@ -287,7 +288,7 @@ export function beetles(glow) {
     let open = 0, last = 0;
 
     /**
-     * @param {!Object} state Heading, distance walked and whether it is about to lunge.
+     * @param {!Rock} state Heading, distance walked and whether it is about to lunge.
      * @param {number} time
      */
     function crawl({ a, steps, dashing }, time) {
@@ -364,7 +365,7 @@ const rampTexture = () => paint(256, 256, (ctx) => {
  * @param {{modules: !Array<!Object>, width: number, height: number, eye: number}} layout Module
  *     positions and size, and the height of the eye. The slab is one unit wide.
  * @param {!CanvasTexture} glow Soft round light.
- * @return {{body: !Group, halo: !Mesh, eye: !Object3D, update: function(!Object, number, ?Object)}} The slab, the light behind
+ * @return {{body: !Group, halo: !Mesh, eye: !Object3D, update: function(!Boss, number, ?Ship)}} The slab, the light behind
  *     it, the center of its eye, and what poses it from the boss, the time and the ship.
  */
 export function createMonolith({ modules, width, height, eye }, glow) {
@@ -417,9 +418,9 @@ export function createMonolith({ modules, width, height, eye }, glow) {
   const hot = new Color("#ff2010"), cold = new Color("#000");
 
   /**
-   * @param {!Object} boss
+   * @param {!Boss} boss
    * @param {number} time
-   * @param {?Object} ship
+   * @param {?Ship} ship
    */
   function update(boss, time, ship) {
     body.scale.setScalar(boss.r);

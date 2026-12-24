@@ -402,16 +402,16 @@ test("the page comes back if the game cannot open", async (t) => {
 });
 
 /**
- * Opens a game whose last frame's state the test can read and change as "game".
+ * Opens a game whose state the test can read and change as "game".
  * @param {!Object} t Node test context.
  * @param {!Object} viewport
  * @return {!Promise<!Object>} Chrome page.
  */
 async function openGame(t, viewport) {
   const { cwd, build, dist } = fixture(t);
-  const path = join(cwd, "site/js/asteroids.mjs"), text = readFileSync(path, "utf8"), render = "view.render(state,";
+  const path = join(cwd, "site/js/asteroids.mjs"), text = readFileSync(path, "utf8"), render = "view.render(game,";
   assert.ok(text.includes(render));
-  writeFileSync(path, text.replace(render, "view.render(globalThis.game = state,"));
+  writeFileSync(path, text.replace(render, "view.render(globalThis.game = game,"));
   build(false);
   const page = await openSite(t, dist);
   page.setDefaultTimeout(30000);
@@ -441,34 +441,51 @@ test("shots hit what the pointer is on while the camera leans, and a broken fram
   await restored(page);
 });
 
-test("nothing changes the result after the last boss", async (t) => {
+test("the readings and the result follow the game", async (t) => {
   const page = await openGame(t, { width: 1366, height: 900 });
+  const health = page.locator(".boss"), score = page.locator(".score"), help = page.locator(".help");
+  assert.ok(await help.isVisible());
+  assert.ok(await health.isHidden());
   for (const key of ["Up", "Up", "Down", "Down", "Left", "Right", "Left", "Right"]) await page.keyboard.press(`Arrow${key}`);
   await page.keyboard.press("b");
   await page.keyboard.press("a");
-  await page.waitForFunction(() => game.boss);
+  await health.waitFor();
+  assert.ok(await help.isHidden());
+  await page.getByRole("img", { name: "Lives: 6" }).waitFor();
+  assert.match(await page.locator(".log").textContent(), /Kernel panic - not syncing/);
+
   await page.evaluate(() => {
     const { boss, ship, pickups } = game;
     ship.shield = Infinity;
+    const look = { name: "Fast", color: "#fff", power: "overclock", powerup: { label: "Double damage", time: 1 } };
+    pickups.push({ look, powerup: true, x: ship.x, y: ship.y, vx: 0, vy: 0, r: 50, life: Infinity });
     for (const block of boss.blocks) block.hp = 0;
     Object.assign(boss, { exposed: true, hp: 1 });
-    // This one is out of the ship's reach until the boss is gone.
-    const look = { name: "Life", color: "#fff", power: "life", powerup: { label: "+1 life" } };
-    pickups.push({ look, powerup: true, x: ship.x - 500, y: ship.y, vx: 0, vy: 0, r: 50, life: Infinity });
   });
-  const read = () => page.evaluate(() => [".score", ".lives", ".banner"].map((part) => document.querySelector(part).textContent));
+  const power = page.locator(".powers span");
+  await power.waitFor();
+  assert.equal(await power.textContent(), "Double damage");
+  await power.waitFor({ state: "detached" });
   await page.keyboard.down("Space");
   await page.getByRole("heading", { name: "Bugs fixed" }).waitFor();
   await page.keyboard.up("Space");
-  const result = await read();
-  await page.evaluate(() => { for (const pickup of game.pickups) Object.assign(pickup, { x: game.ship.x, y: game.ship.y }); });
-  await page.waitForTimeout(1000);
-  assert.deepEqual(await read(), result);
-  assert.equal(await page.locator(".card p").textContent(), `${result[0]} points`);
+  assert.ok(await health.isHidden());
+  assert.equal(await page.locator(".card p").textContent(), `${await score.textContent()} points`);
 
   await page.getByRole("button", { name: "Play again" }).click();
   await page.getByRole("img", { name: "Lives: 3" }).waitFor();
-  assert.equal(await page.locator(".score").textContent(), "0");
+  assert.equal(await score.textContent(), "0");
+  assert.equal(await page.locator(".card").textContent(), "");
+
+  await page.evaluate(() => {
+    const { ship, rocks } = game;
+    game.lives = 1;
+    ship.shield = 0;
+    Object.assign(rocks[0], { x: ship.x, y: ship.y, vx: 0, vy: 0 });
+  });
+  await page.getByRole("heading", { name: "Game over" }).waitFor();
+  await page.getByRole("button", { name: "Back to the site" }).click();
+  await restored(page);
 });
 
 test("the game's floor fills wide, short windows and stays small", () => {

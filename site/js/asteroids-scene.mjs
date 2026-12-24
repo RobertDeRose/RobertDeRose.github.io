@@ -1,4 +1,4 @@
-// Draws the easter egg in WebGL. The game rules live in asteroids.mjs and use screen pixels.
+// Draws the easter egg in WebGL. The game rules live in asteroids-rules.mjs and use screen pixels.
 // This file turns that state into meshes, so depth, lighting and glow never affect play.
 import {
   AdditiveBlending, Color, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Mesh,
@@ -10,10 +10,12 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createFloor } from "./asteroids-floor.mjs";
 import { beetles, createMonolith, drawImage, hexagon, paint, slab, solid } from "./asteroids-meshes.mjs";
 import { createPicture } from "./asteroids-picture.mjs";
+import { EYE, RED } from "./asteroids-world.mjs";
 import glyphs from "./glyphs.mjs";
 
-const TAU = Math.PI * 2;
-const RED = "#ff2438", BACKGROUND = "#070a10", DARK = "#0e1420";
+/** @import {Game, Look} from "./asteroids-world.mjs" */
+
+const BACKGROUND = "#070a10", DARK = "#0e1420";
 // The camera leans by LEAN toward the ship.
 const FOV = 40, LEAN = .16, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
 // Each step down trades sharpness, then glow, for speed.
@@ -21,8 +23,6 @@ const QUALITY = [
   { ratio: 2, glow: true, samples: 4 }, { ratio: 1, glow: true, samples: 4 },
   { ratio: 1, glow: false, samples: 0 }, { ratio: .6, glow: false, samples: 0 },
 ];
-// The portrait's cybernetic eye, relative to the center of the image. One is half its size.
-export const EYE = { x: .135, y: .16 };
 
 /** @param {string} text One letter of the name. */
 function letterGeometry(text) {
@@ -87,18 +87,18 @@ function beamMaterial(color) {
 }
 
 /**
- * What the game needs from its picture. "render" takes the game's state and the seconds since the last frame. "center"
+ * What the page needs from the game's picture. "render" takes the game's state and the seconds since the last frame. "center"
  * levels the camera, and "locate" finds the place in the game that appears at a point of the window.
- * @typedef {{canvas: !HTMLCanvasElement, resize: function(number, number), render: function(!Object, number),
+ * @typedef {{canvas: !HTMLCanvasElement, resize: function(number, number), render: function(!Game, number),
  *     center: function(), locate: function(number, number): {x: number, y: number}}} GameView
  */
 
 /**
  * Prepares the renderer. Rejects if WebGL is unavailable or its context is lost meanwhile.
- * @param {!Array<!Object>} projects Projects with their loaded "picture".
+ * @param {!Array<!Look>} projects Projects with their loaded "picture".
  * @param {!HTMLImageElement} portrait
  * @param {string} font Display font family.
- * @param {!Object} monolith Layout of the final boss.
+ * @param {{modules: !Array<!Object>, width: number, height: number, eye: number}} monolith Layout of the final boss.
  * @param {string} alarm Color of the arena while the boss lives.
  * @param {function()} onLost Called when the context is lost.
  * @return {!Promise<!GameView>}
@@ -172,7 +172,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const beetle = beetles(glowTexture), slabs = new Map(), errors = new Map();
 
-  /** @param {!Object} look Letter, project, bug, error message or loose module. */
+  /** @param {!Look} look Letter, project, bug, error message or loose module. */
   function rockMesh(look) {
     const color = new Color(look.color);
     if (look.kind === "bug") return heatable(beetle(color));
@@ -216,7 +216,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const titleGeometry = new PlaneGeometry(3, 1);
 
-  /** @param {!Object} project Its name and power-up. */
+  /** @param {!Look} project Its name and power-up. */
   function titleMesh(project) {
     return new Mesh(titleGeometry, new MeshBasicMaterial({ map: titles.get(project), transparent: true, depthTest: false,
       depthWrite: false, side: DoubleSide }));
@@ -355,7 +355,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
 
   /**
-   * @param {!Object} state Game state.
+   * @param {!Game} state
    * @param {number} dt Seconds since the last frame.
    */
   function drawShip(state, dt) {
@@ -373,7 +373,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     body.updateMatrixWorld(true);
     eye.getWorldPosition(from);
     player.glow.position.copy(from);
-    const guard = Math.max(s.shield, state.powers.shield ?? 0);
+    const guard = Math.max(s.shield, state.powers.shield?.left ?? 0);
     shield.visible = guard > 0;
     shield.rotation.set(state.time * .5, state.time * .8, 0);
     shield.material.opacity = Math.min(.3, guard * .3);
@@ -389,7 +389,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   /**
    * Draws each laser pulse as a short bolt, and a flash where one lands.
-   * @param {!Object} state Game state.
+   * @param {!Game} state
    */
   function drawPulses(state) {
     state.pulses.slice(-MAX_PULSES).forEach((pulse, i) => {
@@ -407,7 +407,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     });
   }
 
-  /** @param {!Object} state Game state. */
+  /** @param {!Game} state */
   function drawBoss(state) {
     boss.body.visible = boss.halo.visible = bossEye.visible = Boolean(state.boss);
     bossLight.intensity = 0;
@@ -429,7 +429,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   /**
    * Keeps one mesh for each rock and title in play.
-   * @param {!Object} state Game state.
+   * @param {!Game} state
    */
   function sync(state) {
     const things = [...state.rocks, ...state.pickups];
@@ -477,7 +477,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
   const sparkColors = new Map();
 
-  /** @param {!Object} state Game state. */
+  /** @param {!Game} state */
   function drawSparks(state) {
     const count = Math.min(MAX_SPARKS, state.sparks.length);
     for (let i = 0; i < count; i++) {
@@ -496,7 +496,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
 
   /**
-   * @param {!Object} state Game state.
+   * @param {!Game} state
    * @param {number} dt Seconds since the last frame, unclamped.
    */
   function render(state, dt) {
@@ -515,7 +515,6 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       blastLight.color.set(state.blast.color);
       blastLight.intensity = 9000 * state.blast.size;
       shake = Math.max(shake, state.blast.size * 10);
-      state.blast = null;
     }
     blastLight.intensity *= Math.exp(-6 * dt);
     shake *= Math.exp(-7 * dt);
