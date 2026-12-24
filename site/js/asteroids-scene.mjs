@@ -175,8 +175,9 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
         ? new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .75, metalness: .2, roughness: .4 })
         : new MeshStandardMaterial({ color: "#8fa3c8", metalness: .8, roughness: .28 });
     } else if (look.kind) {
-      if (!slabs.has(look.kind)) slabs.set(look.kind, look.message ? slab(2 * look.wide, 2, .5, .08) : slab(.9, 2, .25, .05));
-      geometry = slabs.get(look.kind);
+      const shape = look.kind + look.wide;
+      if (!slabs.has(shape)) slabs.set(shape, look.message ? slab(2 * look.wide, 2, .5, .08) : slab(.9, 2, .25, .05));
+      geometry = slabs.get(shape);
       if (look.message && !errors.has(look)) {
         errors.set(look, paint(512, 192, (ctx) => {
           ctx.fillStyle = "#12021a";
