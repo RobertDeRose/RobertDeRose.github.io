@@ -464,6 +464,36 @@ test("the game follows the name in the heading", async (t) => {
   await page.waitForTimeout(1000);
   assert.equal(await game.count(), 1);
 });
+
+test("leaving while the game loads keeps it off the graphics card", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.addInitScript(() => {
+    globalThis.contexts = 0;
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+      if (type.startsWith("webgl")) globalThis.contexts++;
+      return getContext.call(this, type, ...options);
+    };
+  });
+  const code = Promise.withResolvers(), asked = Promise.withResolvers();
+  await page.route("**/asteroids.mjs", async (route) => {
+    asked.resolve();
+    await code.promise;
+    await route.fallback();
+  });
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1");
+  await name.hover();
+  await asked.promise;
+  await page.mouse.move(0, 0);
+  await restored(page);
+  code.resolve();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => globalThis.contexts), 0);
+  await name.hover();
   await page.locator("dialog.game").waitFor();
 });
 

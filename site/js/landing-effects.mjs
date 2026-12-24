@@ -199,7 +199,7 @@ export function animateName(colors) {
     if (state !== "shaking") return;
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
-    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors, discard)).then((start) => { play = start; }).catch(fail);
+    if (k > .2) loading ??= import("./asteroids.mjs").then((game) => game.load(chars, colors, discard, () => state === "shaking")).then((start) => { play = start; }).catch(fail);
     if (k >= 1 && play) return launch();
     raf = requestAnimationFrame(shake);
   }
@@ -217,7 +217,7 @@ export function animateName(colors) {
   function discard() {
     loading = play = null;
   }
-  /** Settles the name if the game cannot load. The next hover or Enter tries again. */
+  /** Settles the name if the game cannot load, or was not wanted anymore. The next hover or Enter tries again. */
   function fail() {
     loading = null;
     if (state !== "shaking") return;

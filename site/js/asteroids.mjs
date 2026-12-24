@@ -69,10 +69,12 @@ const settled = (image) => image.complete || new Promise((resolve, reject) => {
  * @param {!Array<!Element>} letters Letters of the name.
  * @param {!Array<string>} colors Section colors.
  * @param {function()} onLost Called when the graphics context is lost. The starter is useless then.
+ * @param {function(): boolean} wanted Whether someone still waits for the game. If not, this rejects before it takes up
+ *     the graphics card.
  * @return {!Promise<function(!AbortSignal): !Promise<void>>} Starts a game over the page and
  *     resolves once the player leaves. Aborting closes it immediately.
  */
-export async function load(letters, colors, onLost) {
+export async function load(letters, colors, onLost, wanted) {
   const font = getComputedStyle(letters[0]).fontFamily;
   const portrait = document.querySelector(".hex.me"), pictures = document.querySelectorAll(".comb button img");
   const names = Object.keys(POWERUPS);
@@ -82,6 +84,7 @@ export async function load(letters, colors, onLost) {
   });
   const face = portrait.querySelector("img");
   await Promise.all([face, ...pictures].map(settled));
+  if (!wanted()) throw new Error("Nobody waits for the game");
   const view = await createScene(tiles, face, font, { modules: MODULES, eye: -EYE_Y, ...MODULE }, PANIC, onLost);
   return (signal) => play(letters, colors, signal, view, tiles, portrait);
 }
