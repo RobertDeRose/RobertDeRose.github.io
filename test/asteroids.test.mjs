@@ -444,6 +444,18 @@ test("keys fly the ship, and the page keeps the ones that the game does not use"
   assert.equal(held.size, 0);
 });
 
+test("letting go of one of two keys for the same direction keeps the other", () => {
+  const { controls: { held }, send } = connect();
+  for (const [letter, arrow] of [["KeyW", "ArrowUp"], ["KeyA", "ArrowLeft"], ["KeyS", "ArrowDown"], ["KeyD", "ArrowRight"]]) {
+    send("keydown", { code: letter });
+    send("keydown", { code: arrow });
+    send("keyup", { code: arrow });
+    assert.equal(held.size, 1, letter);
+    send("keyup", { code: letter });
+    assert.equal(held.size, 0, letter);
+  }
+});
+
 test("the cheat code needs every key in order", () => {
   const { asked, send } = connect();
   const code = ["Up", "Up", "Down", "Down", "Left", "Right", "Left", "Right"].map((key) => `Arrow${key}`).concat("KeyB", "KeyA");

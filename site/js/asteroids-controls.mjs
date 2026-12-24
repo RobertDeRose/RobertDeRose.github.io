@@ -31,7 +31,7 @@ export const createControls = () => ({
  * @param {!AbortSignal} signal Stops listening.
  */
 export function listen(controls, target, actions, signal) {
-  const { held } = controls;
+  const { held } = controls, pressed = new Set();
   let typed = [];
   const on = (/** string */ type, /** function(!Event) */ listener) => target.addEventListener(type, listener, { signal });
 
@@ -49,11 +49,21 @@ export function listen(controls, target, actions, signal) {
     if (!action && !SCROLL_KEYS.includes(event.code)) return;
     event.preventDefault();
     if (!action) return;
+    pressed.add(event.code);
     held.add(action);
     controls.touch = false;
   });
-  on("keyup", (event) => held.delete(KEYS[event.code]));
-  on("blur", () => { held.clear(); controls.down = false; });
+  on("keyup", (event) => {
+    pressed.delete(event.code);
+    const action = KEYS[event.code];
+    // An arrow key and a letter can ask for the same thing.
+    if (![...pressed].some((code) => KEYS[code] === action)) held.delete(action);
+  });
+  on("blur", () => {
+    pressed.clear();
+    held.clear();
+    controls.down = false;
+  });
 
   const point = (/** !PointerEvent */ event) => {
     if (!event.isPrimary) return;
