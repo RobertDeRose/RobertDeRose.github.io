@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { PDFDocument, PDFName } from "pdf-lib";
 import { chromium } from "playwright-core";
-import { PerspectiveCamera } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
 import { render } from "jsonresume-theme-hexways";
 import { printWidth } from "../resume-theme/print.js";
 import { createFloor } from "../site/js/asteroids-floor.mjs";
@@ -386,15 +386,44 @@ test("the page comes back if the game cannot open", async (t) => {
   await restored(page);
 });
 
-test("the game's floor stays small in wide, short windows", () => {
-  for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [1440, 269], [1440, 200]]) {
+test("the game's floor fills wide, short windows and stays small", () => {
+  for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [3440, 400], [1440, 269], [1440, 200]]) {
     const camera = new PerspectiveCamera(40, width / height, 10, 8000);
     camera.position.z = height / 2 / Math.tan(Math.PI / 9);
     camera.updateProjectionMatrix();
     const floor = createFloor({ environment: { mipmaps: [] }, environmentIntensity: 1 }, camera, .16, "#fff");
     floor.lay(width, height);
-    const { count } = floor.mesh.geometry.getAttribute("cell");
-    assert.ok(count > 1000 && count < 100000, `${width}x${height} has ${count} tiles`);
+    const tiles = floor.mesh.geometry.getAttribute("cell"), { count } = tiles, { z } = camera.position;
+    assert.ok(count > 1000 && count < 150000, `${width}x${height} has ${count} tiles`);
+
+    // Look along the edges of the view while the camera leans and the floor tilts. There must be a tile wherever they meet.
+    const rowHeight = 57, colWidth = 38 * Math.sqrt(3), drop = 240, bottom = -height * (1 + drop / z) / 2, widest = new Map();
+    for (let i = 0; i < count; i++) {
+      const row = Math.round(tiles.getY(i) / rowHeight);
+      widest.set(row, Math.max(widest.get(row) ?? 0, tiles.getX(i)));
+    }
+    let gaps = 0;
+    for (const tilt of [0, .25, .5, .75, 1]) {
+      const angle = floor.slope(tilt);
+      const above = (point) => (point.y - bottom) * Math.sin(angle) + (point.z + drop) * Math.cos(angle);
+      for (const side of [0, .25, .5, .75, 1]) {
+        for (const up of [-1, 0, 1]) {
+          camera.position.set(width / 2 * .16 * side, height / 2 * .16 * up, z);
+          camera.lookAt(0, 0, 0);
+          camera.updateMatrixWorld();
+          for (let i = -20; i <= 20; i++) {
+            for (const [x, y] of [[i / 20, -1], [i / 20, 1], [-1, i / 20], [1, i / 20]]) {
+              const end = new Vector3(x, y, 1).unproject(camera), from = above(camera.position), to = above(end);
+              if (to > 0) continue;
+              const point = camera.position.clone().lerp(end, from / (from - to));
+              const row = Math.round((bottom + (point.y - bottom) / Math.cos(angle)) / rowHeight);
+              if (!(Math.abs(point.x) <= widest.get(row) + colWidth / 2)) gaps++;
+            }
+          }
+        }
+      }
+    }
+    assert.equal(gaps, 0, `${width}x${height} has gaps`);
   }
 });
 

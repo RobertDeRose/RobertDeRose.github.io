@@ -165,35 +165,42 @@ export function createFloor(scene, camera, lean, alarm) {
     const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL;
     // Lay the flat floor first, then the rest that comes into view when it tilts around the bottom of the screen.
     for (const angle of [0, TILT]) {
-      const sin = Math.sin(angle), cos = Math.cos(angle), seen = [];
+      const sin = Math.sin(angle), cos = Math.cos(angle), points = [], corners = [], edge = [];
       const above = (/** !Vector3 */ point) => (point.y - bottom) * sin + (point.z + DROP) * cos;
-      // The camera leans with the ship, so cover all it sees from its farthest corners. The left mirrors the right.
-      for (const up of [-1, 1]) {
-        camera.position.set(W / 2 * lean, H / 2 * lean * up, z);
-        camera.lookAt(0, 0, 0);
-        camera.updateMatrixWorld();
-        const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([side, end]) => new Vector3(side, end, 1).unproject(camera));
-        // The floor in view is a flat shape. Its corners lie on the edges of the view, which ends some way off.
-        ends.forEach((end, i) => {
-          for (const start of [camera.position, ends[(i + 1) % 4]]) {
-            const from = above(start), to = above(end);
-            if (from > 0 === to > 0) continue;
-            const corner = start.clone().lerp(end, from / (from - to));
-            seen.push([Math.abs(corner.x), bottom + (corner.y - bottom) / cos]);
-          }
-        });
+      // The camera leans with the ship. All it can see on the way lies between what it sees from these places, or just
+      // past that, because the view turns. The left mirrors the right.
+      for (const side of [0, .5, 1]) {
+        for (const up of [-1, 1]) {
+          camera.position.set(W / 2 * lean * side, H / 2 * lean * up, z);
+          camera.lookAt(0, 0, 0);
+          camera.updateMatrixWorld();
+          const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([right, top]) => new Vector3(right, top, 1).unproject(camera));
+          points.push(camera.position.clone(), ...ends.map((end) => end.sub(camera.position).multiplyScalar(1.02).add(camera.position)));
+        }
       }
-      const heights = seen.map((corner) => corner[1]), first = Math.min(...heights), last = Math.max(...heights);
+      // The floor in view is a flat shape. Its corners lie on lines that cross the floor.
+      for (const start of points.filter((point) => above(point) > 0)) {
+        for (const end of points.filter((point) => above(point) <= 0)) {
+          const corner = start.clone().lerp(end, above(start) / (above(start) - above(end)));
+          corners.push([Math.abs(corner.x), bottom + (corner.y - bottom) / cos]);
+        }
+      }
+      // Follow its right edge from the bottom to the top, and drop the corners inside.
+      for (const [x3, y3] of corners.sort((a, b) => a[1] - b[1])) {
+        const inside = ([x1, y1], [x2, y2]) => (x2 - x1) * (y3 - y1) <= (x3 - x1) * (y2 - y1);
+        while (edge.length > 1 && inside(...edge.slice(-2))) edge.pop();
+        edge.push([x3, y3]);
+      }
+      const first = edge[0][1], last = edge.at(-1)[1];
       for (let row = Math.floor(first / stepY) - 1; row <= Math.ceil(last / stepY) + 1; row++) {
         const at = Math.min(last, Math.max(first, row * stepY));
-        // The widest line between two corners is the edge of the shape.
-        const reach = seen.flatMap(([x1, y1]) => seen.map(([x2, y2]) =>
-          y1 < y2 && y1 <= at && at <= y2 ? x1 + (x2 - x1) * (at - y1) / (y2 - y1) : 0));
-        const cols = Math.ceil(Math.max(...reach) / stepX) + 1, done = laid.get(row) ?? -1;
+        const next = Math.max(1, edge.findIndex(([, y]) => y >= at)), [[x1, y1], [x2, y2]] = edge.slice(next - 1);
+        const reach = x1 + (x2 - x1) * (at - y1) / (y2 - y1 || 1);
+        const cols = Math.ceil(reach / stepX) + 1, done = laid.get(row) ?? -1;
         for (let col = -cols; col <= cols; col++) {
           if (Math.abs(col) > done) cells.push((col + (row & 1) / 2) * stepX, row * stepY, Math.random());
         }
-        laid.set(row, cols);
+        laid.set(row, Math.max(done, cols));
       }
       if (!angle) near = cells.length / 3;
     }
