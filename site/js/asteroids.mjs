@@ -834,12 +834,19 @@ function play(letters, colors, signal, view, tiles, portrait) {
   function frame(now) {
     const elapsed = Math.max(0, now - last) / 1000;
     last = now;
-    // Slow frames take several small steps. A suspended tab must not teleport anything.
-    for (let left = Math.min(.1, elapsed); left > 0; left -= 1 / 60) step(Math.min(1 / 60, left));
-    const state = { ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint, unit, time, hazards, glitch };
-    blast = null;
-    view.render(state, elapsed);
-    sound.update();
+    try {
+      // Slow frames take several small steps. A suspended tab must not teleport anything.
+      for (let left = Math.min(.1, elapsed); left > 0; left -= 1 / 60) step(Math.min(1 / 60, left));
+      const state = { ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint, unit, time, hazards, glitch };
+      blast = null;
+      view.render(state, elapsed);
+      sound.update();
+    } catch (error) {
+      // The page would stay hidden behind a game that stands still.
+      console.error(error);
+      dialog.close();
+      return;
+    }
     raf = requestAnimationFrame(frame);
   }
 

@@ -48,9 +48,10 @@ writeFileSync("dist/resume.pdf", pdf);
 writeFileSync("dist/resume-pdf.json", JSON.stringify(layout));
 console.log(`dist/resume.pdf: ${layout.slots.length} contact slot(s) reserved`);
 
-// The hidden game extrudes the name's letters, so it needs their outlines, centered and two units tall.
+// The hidden game extrudes the letters of the heading, so it needs their outlines, centered and two units tall.
+const heading = readFileSync("site/index.html", "utf8").match(/<h1.*?>(.*?)<\/h1>/s)[1].replace(/<.*?>|\s/gs, "");
 const font = fontkit.create(readFileSync("site/fonts/Anton-Regular.woff2")), half = font.capHeight / 2;
-const outlines = Object.fromEntries([...new Set(resume.basics.name.toUpperCase().replace(/\s/g, ""))].map((letter) => {
+const outlines = Object.fromEntries([...new Set(heading.toUpperCase())].map((letter) => {
   const { path } = font.glyphForCodePoint(letter.codePointAt(0));
   const middle = (path.bbox.minX + path.bbox.maxX) / 2;
   return [letter, path.commands.map(({ command, args }) =>
