@@ -153,8 +153,10 @@ export function assembleTiles(comb) {
   Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
 }
 
-// Hovering the name shakes its letters harder and harder; after three seconds they
-// blow apart into a game of Asteroids. They return when the player leaves.
+// Hovering the name, or pressing Enter while it has the focus, shakes its letters harder and
+// harder; after three seconds they blow apart into a game of Asteroids. They return when the player leaves.
+// If the focus rests on the name, it asks for a game like the computer in WarGames (1983).
+const QUESTION = "Do you want to play a game?";
 /** @param {!Array<string>} colors */
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
@@ -169,8 +171,12 @@ export function animateName(colors) {
     word.replaceChildren(...letters);
     chars.push(...letters);
   }
+  const terminal = document.createElement("div");
+  terminal.className = "terminal";
+  terminal.setAttribute("role", "status");
+  h1.after(terminal);
   const FUSE = 3000;
-  let state = "idle", start = 0, raf = 0;
+  let state = "idle", start = 0, raf = 0, asking = 0;
   let loading = null, play = null, session = null;
   const timers = [];
 
@@ -211,12 +217,16 @@ export function animateName(colors) {
   function discard() {
     loading = play = null;
   }
-  /** Settles the name if the game cannot load. The next hover tries again. */
+  /** Settles the name if the game cannot load. The next hover or Enter tries again. */
   function fail() {
     loading = null;
     if (state !== "shaking") return;
     reset(true);
-    state = "spent";
+    rest();
+  }
+  /** Readies the name again. A pointer that is still on it must leave first. */
+  function rest() {
+    state = h1.matches(":hover") ? "spent" : "idle";
   }
   function reform() {
     chars.forEach((c, i) => {
@@ -229,17 +239,50 @@ export function animateName(colors) {
     });
     timers.push(setTimeout(() => {
       timers.length = 0;
-      state = h1.matches(":hover") ? "spent" : "idle";
+      rest();
     }, 1000 + chars.length * 60));
   }
-  motion.addEventListener("change", (event) => {
-    if (event.matches) reset(false);
-  });
-  h1.addEventListener("pointerenter", () => {
-    if (!ctx || reduced || state !== "idle") return;
+  /** Starts to shake the name, unless it must stay still. */
+  function ignite() {
+    if (!ctx || reduced) return;
     state = "shaking"; start = performance.now();
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);
+  }
+  /** Lets Tab reach the name only while Enter does something there. */
+  function invite() {
+    h1.tabIndex = ctx && !reduced ? 0 : -1;
+  }
+  /** Types the question, but only for someone who uses the keyboard. */
+  function ask() {
+    if (state === "shaking" || !h1.matches(":focus-visible")) return;
+    const { length } = QUESTION;
+    terminal.textContent = QUESTION;
+    terminal.animate({ width: ["0", `${length}ch`] }, { duration: length * 70, easing: `steps(${length})` });
+  }
+  function hush() {
+    clearTimeout(asking);
+    terminal.textContent = "";
+  }
+  invite();
+  motion.addEventListener("change", (event) => {
+    invite();
+    if (!event.matches) return;
+    hush();
+    reset(false);
+  });
+  h1.addEventListener("focus", () => {
+    if (h1.tabIndex === 0) asking = setTimeout(ask, FUSE);
+  });
+  h1.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.repeat && (state === "idle" || state === "spent")) ignite();
+  });
+  h1.addEventListener("blur", () => {
+    hush();
+    if (state === "shaking" && !h1.matches(":hover")) reset(true);
+  });
+  h1.addEventListener("pointerenter", () => {
+    if (state === "idle") ignite();
   });
   h1.addEventListener("pointerleave", () => {
     if (state === "spent") state = "idle";

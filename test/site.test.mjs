@@ -327,6 +327,48 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   assert.ok(await link.evaluate((element) => element === document.activeElement));
 });
 
+test("Enter on the focused name starts the game", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.goto("http://site.test/index.html");
+  const name = page.locator(".intro h1"), game = page.locator("dialog.game");
+  const focused = () => name.evaluate((element) => element === document.activeElement);
+
+  await page.keyboard.press("Tab");
+  assert.ok(await focused());
+  // Moving on stops the countdown.
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("h1 .ch").style.transform);
+  await page.keyboard.press("Tab");
+  await restored(page);
+  await page.waitForTimeout(3500);
+  assert.equal(await game.count(), 0);
+
+  // The question waits for the focus to rest on the name, and goes away with it.
+  const terminal = page.locator(".terminal");
+  assert.equal(await terminal.textContent(), "");
+  await page.keyboard.press("Shift+Tab");
+  await page.getByText("Do you want to play a game?").waitFor();
+  await page.keyboard.press("Tab");
+  assert.equal(await terminal.textContent(), "");
+
+  await page.keyboard.press("Shift+Tab");
+  for (let visit = 0; visit < 2; visit++) {
+    await page.keyboard.press("Enter");
+    await game.waitFor();
+    await page.keyboard.press("Escape");
+    await restored(page);
+    assert.ok(await focused());
+    // The name accepts Enter again once its last letter has landed.
+    await page.waitForTimeout(500);
+  }
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => document.querySelector(".intro h1").tabIndex === -1);
+});
+
 test("the page comes back if the game cannot open", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
@@ -804,8 +846,7 @@ test("direct scrolling transfers focus only from the outgoing panel", async (t) 
   await page.goto("http://site.test/index.html");
   const step = await page.locator(".snap").nth(1).evaluate((el) => el.offsetTop);
 
-  await page.keyboard.press("Tab");
-  assert.equal(await page.locator(".intro a:focus").count(), 1);
+  await page.locator(".intro a").first().focus();
   await page.mouse.wheel(0, step);
   await page.waitForFunction(() => {
     const offset = -document.querySelector(".intro").getBoundingClientRect().left;

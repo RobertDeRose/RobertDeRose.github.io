@@ -89,7 +89,9 @@ opens the print dialog with the print stylesheet.
   portrait and stops both background animations. The portrait stays still if
   motion is enabled again. The résumé stacks its main sections in print, with
   two project columns and three skill columns.
-- Hovering the homepage name for three seconds starts a 3D game of Asteroids.
+- Hovering the homepage name for three seconds starts a 3D game of Asteroids. So
+  does pressing Enter while the name has the keyboard focus. After three seconds
+  of focus it asks for a game in the style of the computer in WarGames (1983).
   The portrait is the ship and fires laser pulses from its eye. The letters are
   the first wave. In the second they line up and dive at the ship while the
   project tiles fly in. The boss is the Monolith, a black slab with HAL's eye at
@@ -103,7 +105,8 @@ opens the print dialog with the print stylesheet.
   `multi` (triple laser) or `shield`. Projects without one take turns. Sound
   starts with the first click or key, since browsers block it before that, and M
   mutes it. Esc or the Exit button returns to the page. Reduced motion leaves
-  the name still, and the name settles if the browser cannot run WebGL.
+  the name still and out of the tab order, and the name settles if the browser
+  cannot run WebGL.
 - `site/js/asteroids.mjs` holds the game rules and `site/js/asteroids-scene.mjs`
   draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
   `site/js/asteroids-floor.mjs` moves and lights the floor's tiles on the graphics
