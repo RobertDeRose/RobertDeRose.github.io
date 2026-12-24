@@ -529,7 +529,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     });
     boss = null;
     bossBar.hidden = true;
-    rocks.length = hazards.length = 0;
+    rocks.length = hazards.length = pickups.length = 0;
     tint = colors[0];
     report("hal: Daisy, Daisy...");
     report("system recovered");
