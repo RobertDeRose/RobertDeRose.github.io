@@ -6,8 +6,10 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { PDFDocument, PDFName } from "pdf-lib";
 import { chromium } from "playwright-core";
+import { PerspectiveCamera } from "three";
 import { render } from "jsonresume-theme-hexways";
 import { printWidth } from "../resume-theme/print.js";
+import { createFloor } from "../site/js/asteroids-floor.mjs";
 
 const local = { email: "file@example.test", phone: "+1 202 555 0110" };
 const overrides = { RESUME_EMAIL: "override@example.test", RESUME_PHONE: "+1 202 555 0112" };
@@ -319,6 +321,18 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   await game.waitFor();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await restored(page);
+});
+
+test("the game's floor stays small in wide, short windows", () => {
+  for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [1440, 269], [1440, 200]]) {
+    const camera = new PerspectiveCamera(40, width / height, 10, 8000);
+    camera.position.z = height / 2 / Math.tan(Math.PI / 9);
+    camera.updateProjectionMatrix();
+    const floor = createFloor({ environment: { mipmaps: [] }, environmentIntensity: 1 }, camera, .16, "#fff");
+    floor.lay(width, height);
+    const { count } = floor.mesh.geometry.getAttribute("cell");
+    assert.ok(count > 1000 && count < 100000, `${width}x${height} has ${count} tiles`);
+  }
 });
 
 test("the name settles if the game cannot load", async (t) => {

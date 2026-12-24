@@ -55,7 +55,7 @@ const TILE = `
       if (abs((line.x > 0. ? at.x : at.y) - line.y) > line.z) continue;
       bool warning = line.w < 0.;
       color = mix(color, warning ? caution : panic, .9);
-      light = warning ? .5 + .4 * pow(sin(time * 14.), 2.) : 1.6;
+      light = warning ? .5 + .4 * pow2(sin(time * 14.)) : 1.6;
       up = max(up, line.w);
     }
     // Rising tiles come closer, so pull them in to stay over their line.
@@ -155,7 +155,7 @@ export function createFloor(scene, camera, lean, alarm) {
       float soft = fwidth(vEdge) / 2.;
       gl_FragColor = vec4(vLight + vGlow * smoothstep(.9355 - soft, .9355 + soft, vEdge), 1.);
     }` });
-  const geometry = tileGeometry(), mesh = new Mesh(geometry, material), ray = new Vector3();
+  const geometry = tileGeometry(), mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   let near = 0, all = 0;
 
@@ -165,29 +165,30 @@ export function createFloor(scene, camera, lean, alarm) {
     const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL;
     // Lay the flat floor first, then the rest that comes into view when it tilts around the bottom of the screen.
     for (const angle of [0, TILT]) {
-      const sin = Math.sin(angle), cos = Math.cos(angle), edges = [];
-      let first = 0, last = 0;
-      /** Follows a corner of the view to the floor. */
-      const corner = (/** number */ side, /** number */ end) => {
-        ray.set(side, end, .5).unproject(camera).sub(camera.position);
-        const { y: height, z: depth } = camera.position;
-        ray.multiplyScalar(((bottom - height) * sin - (DROP + depth) * cos) / (ray.y * sin + ray.z * cos));
-        const along = bottom + (ray.y + height - bottom) / cos;
-        first = Math.min(first, along);
-        last = Math.max(last, along);
-        return [Math.abs(ray.x + camera.position.x), along];
-      };
+      const sin = Math.sin(angle), cos = Math.cos(angle), seen = [];
+      const above = (/** !Vector3 */ point) => (point.y - bottom) * sin + (point.z + DROP) * cos;
       // The camera leans with the ship, so cover all it sees from its farthest corners. The left mirrors the right.
       for (const up of [-1, 1]) {
         camera.position.set(W / 2 * lean, H / 2 * lean * up, z);
         camera.lookAt(0, 0, 0);
         camera.updateMatrixWorld();
-        corner(1, -1);
-        corner(1, 1);
-        edges.push([...corner(-1, -1), ...corner(-1, 1)]);
+        const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([side, end]) => new Vector3(side, end, 1).unproject(camera));
+        // The floor in view is a flat shape. Its corners lie on the edges of the view, which ends some way off.
+        ends.forEach((end, i) => {
+          for (const start of [camera.position, ends[(i + 1) % 4]]) {
+            const from = above(start), to = above(end);
+            if (from > 0 === to > 0) continue;
+            const corner = start.clone().lerp(end, from / (from - to));
+            seen.push([Math.abs(corner.x), bottom + (corner.y - bottom) / cos]);
+          }
+        });
       }
+      const heights = seen.map((corner) => corner[1]), first = Math.min(...heights), last = Math.max(...heights);
       for (let row = Math.floor(first / stepY) - 1; row <= Math.ceil(last / stepY) + 1; row++) {
-        const reach = edges.map(([x1, y1, x2, y2]) => x1 + (x2 - x1) * (row * stepY - y1) / (y2 - y1));
+        const at = Math.min(last, Math.max(first, row * stepY));
+        // The widest line between two corners is the edge of the shape.
+        const reach = seen.flatMap(([x1, y1]) => seen.map(([x2, y2]) =>
+          y1 < y2 && y1 <= at && at <= y2 ? x1 + (x2 - x1) * (at - y1) / (y2 - y1) : 0));
         const cols = Math.ceil(Math.max(...reach) / stepX) + 1, done = laid.get(row) ?? -1;
         for (let col = -cols; col <= cols; col++) {
           if (Math.abs(col) > done) cells.push((col + (row & 1) / 2) * stepX, row * stepY, Math.random());
