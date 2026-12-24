@@ -22,7 +22,7 @@ const QUALITY = [
   { ratio: 1, glow: false, samples: 0 }, { ratio: .6, glow: false, samples: 0 },
 ];
 // The portrait's cybernetic eye, relative to the center of the image. One is half its size.
-const EYE = { x: .135, y: .16 };
+export const EYE = { x: .135, y: .16 };
 
 /** @param {string} text One letter of the name. */
 function letterGeometry(text) {

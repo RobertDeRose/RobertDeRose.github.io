@@ -3,8 +3,7 @@
 // tiles release their titles as power-ups, and so do other enemies. The letters return to dive
 // at the ship in the second wave. The Monolith comes last, with
 // HAL's eye at the top. It sheds bugs and errors while the arena has a kernel panic.
-import { Color } from "three";
-import { createScene } from "./asteroids-scene.mjs";
+import { EYE, createScene } from "./asteroids-scene.mjs";
 import { createSound } from "./asteroids-sound.mjs";
 import { capHeight } from "./glyphs.mjs";
 import projects from "./projects.mjs";
@@ -120,7 +119,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   let W = 0, H = 0, unit = 1;
   let ship, boss, rocks, pickups, sparks, ripples, pulses, hits, powers, blast, tint;
   let deck, broken, diveClock, hazards, glitch;
-  let score, lives, wave, over, won, pause, time = 0;
+  let score, lives, wave, over, won, ended, pause, time = 0;
   let raf = 0, last = 0;
   const held = new Set();
   let typed = [];
@@ -156,9 +155,18 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   /** @param {number} points Ignored once the result is on screen. */
   function award(points) {
-    if (card.hasChildNodes()) return;
+    if (ended) return;
     score += points;
     showStatus();
+  }
+
+  /** Shows how long each power-up still lasts. */
+  function showPowers() {
+    for (const chip of [...powersText.children]) {
+      const { power } = chip.dataset;
+      if (powers[power]) chip.style.setProperty("--left", powers[power] / POWERUPS[power].time);
+      else chip.remove();
+    }
   }
 
   /** @param {string} text */
@@ -178,7 +186,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   /** Sends a wave across the floor. */
   function ripple(x, y, color, speed) {
-    ripples.push({ x, y, t: 0, color: new Color(color), speed: speed * 420 });
+    ripples.push({ x, y, t: 0, color, speed: speed * 420 });
   }
 
   function launchShip() {
@@ -324,7 +332,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
     powersText.replaceChildren();
     score = wave = pause = 0;
     lives = LIVES;
-    over = won = false;
+    over = won = ended = false;
     help.hidden = false;
     card.replaceChildren();
     showStatus();
@@ -336,6 +344,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   /** Shows the result. The last ship's laser can still win after the ship is gone. */
   function end() {
+    ended = true;
     const title = document.createElement("h2"), result = document.createElement("p");
     title.textContent = won ? "Bugs fixed" : "Game over";
     if (won) sound.music("won");
@@ -559,7 +568,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   }
 
   /** @return {{x: number, y: number}} The portrait's cybernetic eye. */
-  const shipEye = () => ({ x: ship.x + ship.r * .135, y: ship.y - ship.r * .16 });
+  const shipEye = () => ({ x: ship.x + ship.r * EYE.x, y: ship.y - ship.r * EYE.y });
 
   const guarded = () => ship.shield > 0 || powers.shield > 0;
 
@@ -741,14 +750,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; }
     for (const r of ripples) r.t += r.speed * dt;
     ripples = ripples.filter((r) => r.t < Math.max(W, H) * 1.3);
-    for (const chip of [...powersText.children]) {
-      const { power } = chip.dataset;
-      powers[power] -= dt;
-      chip.style.setProperty("--left", powers[power] / POWERUPS[power].time);
-      if (powers[power] > 0) continue;
-      delete powers[power];
-      chip.remove();
+    for (const power of Object.keys(powers)) {
+      if ((powers[power] -= dt) <= 0) delete powers[power];
     }
+    showPowers();
 
     // Slow time holds back everything but the player.
     const pace = powers.stasis ? dt * SLOW : dt;

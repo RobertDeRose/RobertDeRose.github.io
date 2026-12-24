@@ -231,7 +231,7 @@ export function createFloor(scene, camera, lean, alarm) {
     uniforms.rippleCount.value = waves.length;
     waves.forEach((r, i) => {
       uniforms.ripples.value[i].set(r.x, r.y, r.t, 1 - r.t / fade);
-      uniforms.rippleColors.value[i].copy(r.color);
+      uniforms.rippleColors.value[i].set(r.color);
     });
     uniforms.lineCount.value = rows.length;
     rows.forEach(({ axis, at, half, rise, warning }, i) => {
