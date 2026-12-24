@@ -337,13 +337,14 @@ export function createSound(onStart) {
     for (; next < now + AHEAD; next += length, step++) playStep(next, length);
   }
 
-  /** Plays the last words. */
+  /** Plays the last words. @return {boolean} Whether they can be heard. */
   function panic() {
-    if (muted || !running() || !words) return;
+    if (muted || !running() || !words) return false;
     speaking = context.createBufferSource();
     speaking.buffer = words;
     speaking.connect(effects);
     speaking.start();
+    return true;
   }
 
   /** @return {boolean} Whether the sound is off now. */

@@ -153,8 +153,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
     showMute();
   }
 
-  /** @param {number} points */
+  /** @param {number} points Ignored once the result is on screen. */
   function award(points) {
+    if (card.hasChildNodes()) return;
     score += points;
     showStatus();
   }
@@ -337,10 +338,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const title = document.createElement("h2"), result = document.createElement("p");
     title.textContent = won ? "Bugs fixed" : "Game over";
     if (won) sound.music("won");
-    else sound.panic();
     const credit = document.createElement("small");
     credit.textContent = "Voice: Bill Paxton in Aliens (1986)";
-    credit.hidden = won || sound.isMuted();
+    credit.hidden = won || !sound.panic();
     result.textContent = `${score.toLocaleString("en-US")} points`;
     const again = document.createElement("button"), leave = document.createElement("button");
     again.className = "btn";
