@@ -838,7 +838,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
   }
 
   return new Promise((resolve) => {
-    const listeners = new AbortController();
+    const listeners = new AbortController(), focused = document.activeElement;
     const options = { signal: listeners.signal };
     function finish() {
       if (options.signal.aborted) return;
@@ -847,6 +847,7 @@ function play(letters, colors, signal, view, tiles, portrait) {
       sound.close();
       document.documentElement.classList.remove("playing");
       dialog.remove();
+      focused?.focus({ preventScroll: true });
       resolve();
     }
     signal.addEventListener("abort", finish, options);
@@ -905,12 +906,18 @@ function play(letters, colors, signal, view, tiles, portrait) {
     }
     addEventListener("resize", resize, options);
 
-    document.body.append(dialog);
-    document.documentElement.classList.add("playing");
-    dialog.showModal();
-    resize();
-    view.center();
-    start();
+    try {
+      document.body.append(dialog);
+      document.documentElement.classList.add("playing");
+      dialog.showModal();
+      resize();
+      view.center();
+      start();
+    } catch {
+      // The page would stay hidden behind a game that never opened.
+      finish();
+      return;
+    }
     // The portrait leaves its place on the page to become the ship.
     ship.x = Math.min(W, Math.max(0, seat.left + seat.width / 2));
     ship.y = Math.min(H, Math.max(0, seat.top + seat.height / 2));

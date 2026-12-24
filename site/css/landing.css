@@ -112,8 +112,8 @@ html:not(.projects-ready) .comb {
 .rail button { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--muted); background: none; border: 0; border-top: 2px solid #ffffff22; padding: 8px 0 0; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s, border-color .3s; }
 .rail button[aria-current] { color: var(--fg); border-top-color: var(--c); }
 /* Easter egg: the page fades away and a full-screen dialog plays over the lattice. */
-.story, .rail { transition: opacity .5s, visibility .5s; }
-.playing :is(.story, .rail) { opacity: 0; visibility: hidden; }
+.story, .rail { transition: opacity .5s; }
+.playing :is(.story, .rail) { opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
 .playing .intro h1 { opacity: 0; }
 .game { --pc: var(--c); width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; outline: none; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 .game::backdrop { background: none; }

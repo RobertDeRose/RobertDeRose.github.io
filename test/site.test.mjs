@@ -288,6 +288,8 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   page.setDefaultTimeout(30000);
   const name = page.locator(".intro h1"), game = page.locator("dialog.game");
 
+  const link = page.locator(".bio nav a").first();
+  await link.focus();
   await name.hover();
   await game.waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".story")).visibility === "hidden");
@@ -315,11 +317,30 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   await page.getByRole("img", { name: "Lives: 6" }).waitFor();
   await page.keyboard.press("Escape");
   await restored(page);
+  assert.ok(await link.evaluate((element) => element === document.activeElement));
 
   await page.mouse.move(0, 0);
   await name.hover();
   await game.waitFor();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await restored(page);
+  assert.ok(await link.evaluate((element) => element === document.activeElement));
+});
+
+test("the page comes back if the game cannot open", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.addInitScript(() => {
+    HTMLDialogElement.prototype.showModal = () => {
+      globalThis.refused = true;
+      throw new Error("No dialogs here");
+    };
+  });
+  await page.goto("http://site.test/index.html");
+  await page.locator(".intro h1").hover();
+  await page.waitForFunction(() => globalThis.refused);
   await restored(page);
 });
 
