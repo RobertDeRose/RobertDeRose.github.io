@@ -25,11 +25,13 @@ const LIVES = 3;
  */
 
 /**
- * How a thing looks. A letter has a text and its place on the page. "size" scales it, and "word" counts the words before it.
- * A project has a power-up. Everything else has a kind, and an error also has a message. "wide" is its width in radii.
+ * How a thing looks. A letter has a text and its place on the page. "size" scales it, "stretch" its width, and "word" counts
+ * the words before it. A project has a picture and a power-up. Everything else has a kind, and an error also has a message.
+ * "wide" is its width in radii.
  * @typedef {{color: string, kind: (string|undefined), wide: (number|undefined), message: (string|undefined),
  *     text: (string|undefined), x: (number|undefined), y: (number|undefined), r: (number|undefined),
- *     size: (number|undefined), word: (number|undefined), name: (string|undefined), power: (string|undefined),
+ *     size: (number|undefined), stretch: (number|undefined), outline: (boolean|undefined), word: (number|undefined),
+ *     picture: (!HTMLImageElement|undefined), name: (string|undefined), power: (string|undefined),
  *     powerup: ({label: string, time: (number|undefined)}|undefined)}} Look
  */
 
@@ -90,9 +92,16 @@ const LIVES = 3;
  *     won: boolean, ended: boolean}} Game
  */
 
-/** @param {number} spread */
+/**
+ * @param {number} spread
+ * @return {number} At most half of the spread away from zero.
+ */
 export const jitter = (spread) => (Math.random() - .5) * spread;
-/** @param {!Array} list */
+/**
+ * @param {!Array<T>} list
+ * @return {T} Undefined if the list is empty.
+ * @template T
+ */
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 /**
@@ -117,7 +126,7 @@ export const createGame = (glyphs, tiles, colors, controls, cues) =>
   ({ glyphs, tiles, colors, controls, cues, W: 1, H: 1, unit: 1, time: 0, ...freshRound(colors) });
 
 /**
- * Fits the game to the window. Everything keeps its relative place.
+ * Fits the game to the window. The ship, enemies and titles keep their relative place.
  * @param {!Game} game
  * @param {number} width
  * @param {number} height

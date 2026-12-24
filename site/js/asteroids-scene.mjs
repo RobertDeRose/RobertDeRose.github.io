@@ -24,7 +24,10 @@ const QUALITY = [
   { ratio: 1, glow: false, samples: 0 }, { ratio: .6, glow: false, samples: 0 },
 ];
 
-/** @param {string} text One letter of the name. */
+/**
+ * @param {string} text One letter of the name.
+ * @return {!ExtrudeGeometry}
+ */
 function letterGeometry(text) {
   const path = new ShapePath();
   for (const [command, ...points] of glyphs[text]) {
@@ -34,7 +37,10 @@ function letterGeometry(text) {
   return solid(path.toShapes(), .34, .05);
 }
 
-/** @param {!HTMLImageElement} image Transparent portrait. */
+/**
+ * @param {!HTMLImageElement} image Transparent portrait.
+ * @return {!CanvasTexture}
+ */
 function headTexture(image) {
   return paint(512, 512, (ctx) => {
     // The head rises out of the badge, while the shoulders stay inside its lower half.
@@ -47,7 +53,10 @@ function headTexture(image) {
   });
 }
 
-/** Sculpts a flat portrait into a rounded face, so it catches light and has depth when it turns. */
+/**
+ * Sculpts a flat portrait into a rounded face, so it catches light and has depth when it turns.
+ * @return {!PlaneGeometry}
+ */
 function headGeometry() {
   const geometry = new PlaneGeometry(2, 2, 48, 48), points = geometry.attributes.position;
   for (let i = 0; i < points.count; i++) {
@@ -67,7 +76,10 @@ function headDepth(x, y) {
   return .16 + .62 * Math.max(0, 1 - (x / .85) ** 2 - ((y - .2) / 1.05) ** 2) ** .8;
 }
 
-/** @param {string} color */
+/**
+ * @param {string} color
+ * @return {!ShaderMaterial}
+ */
 function beamMaterial(color) {
   return new ShaderMaterial({
     uniforms: { color: { value: new Color(color) }, time: { value: 0 }, power: { value: 1 }, length: { value: 1 } },
@@ -172,7 +184,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const beetle = beetles(glowTexture), slabs = new Map(), errors = new Map();
 
-  /** @param {!Look} look Letter, project, bug, error message or loose module. */
+  /**
+   * @param {!Look} look Letter, project, bug, error message or loose module.
+   * @return {!Object3D}
+   */
   function rockMesh(look) {
     const color = new Color(look.color);
     if (look.kind === "bug") return heatable(beetle(color));
@@ -216,7 +231,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const titleGeometry = new PlaneGeometry(3, 1);
 
-  /** @param {!Look} project Its name and power-up. */
+  /**
+   * @param {!Look} project Its name and power-up.
+   * @return {!Mesh}
+   */
   function titleMesh(project) {
     return new Mesh(titleGeometry, new MeshBasicMaterial({ map: titles.get(project), transparent: true, depthTest: false,
       depthWrite: false, side: DoubleSide }));
@@ -248,7 +266,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const likeness = headTexture(portrait), faceGeometry = headGeometry();
 
-  /** Sculpts the portrait over a hexagonal badge. */
+  /**
+   * Sculpts the portrait over a hexagonal badge.
+   * @return {{body: !Group, head: !Group, eye: !Object3D, glow: !Sprite}} The head turns on its own, and the laser leaves the eye.
+   */
   function cyborg() {
     const body = new Group(), head = new Group(), eye = new Object3D();
     const badge = new Mesh(hexGeometry, [
