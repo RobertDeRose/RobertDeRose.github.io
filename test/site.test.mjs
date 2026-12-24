@@ -392,6 +392,76 @@ test("the page comes back if the game cannot open", async (t) => {
   await restored(page);
 });
 
+/**
+ * Opens a game whose last frame's state the test can read and change as "game".
+ * @param {!Object} t Node test context.
+ * @param {!Object} viewport
+ * @return {!Promise<!Object>} Chrome page.
+ */
+async function openGame(t, viewport) {
+  const { cwd, build, dist } = fixture(t);
+  const path = join(cwd, "site/js/asteroids.mjs"), text = readFileSync(path, "utf8"), render = "view.render(state,";
+  assert.ok(text.includes(render));
+  writeFileSync(path, text.replace(render, "view.render(globalThis.game = state,"));
+  build(false);
+  const page = await openSite(t, dist);
+  page.setDefaultTimeout(30000);
+  await page.setViewportSize(viewport);
+  await page.goto("http://site.test/index.html");
+  await page.locator(".intro h1").hover();
+  await page.waitForFunction(() => globalThis.game);
+  return page;
+}
+
+test("shots hit what the pointer is on while the camera leans, and a broken frame gives the page back", async (t) => {
+  const page = await openGame(t, { width: 1440, height: 520 });
+  await page.evaluate(() => {
+    const { ship, rocks } = game;
+    Object.assign(ship, { x: 1296, y: 52, vx: 0, vy: 0, shield: Infinity });
+    rocks.length = 1;
+    Object.assign(rocks[0], { x: 1296, y: 260, vx: 0, vy: 0, va: 0, cruise: 0, r: 16, goal: 16, hp: 1 });
+  });
+  // Once the camera has followed the ship to the corner, the letter appears about 54 pixels to the right of its place.
+  await page.waitForTimeout(4000);
+  await page.mouse.move(1350, 264);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.querySelector(".score").textContent !== "0", null, { timeout: 5000 });
+  await page.mouse.up();
+
+  await page.evaluate(() => { game.rocks.push({ look: { text: "no such letter" } }); });
+  await restored(page);
+});
+
+test("nothing changes the result after the last boss", async (t) => {
+  const page = await openGame(t, { width: 1366, height: 900 });
+  for (const key of ["Up", "Up", "Down", "Down", "Left", "Right", "Left", "Right"]) await page.keyboard.press(`Arrow${key}`);
+  await page.keyboard.press("b");
+  await page.keyboard.press("a");
+  await page.waitForFunction(() => game.boss);
+  await page.evaluate(() => {
+    const { boss, ship, pickups } = game;
+    ship.shield = Infinity;
+    for (const block of boss.blocks) block.hp = 0;
+    Object.assign(boss, { exposed: true, hp: 1 });
+    // This one is out of the ship's reach until the boss is gone.
+    const look = { name: "Life", color: "#fff", power: "life", powerup: { label: "+1 life" } };
+    pickups.push({ look, powerup: true, x: ship.x - 500, y: ship.y, vx: 0, vy: 0, r: 50, life: Infinity });
+  });
+  const read = () => page.evaluate(() => [".score", ".lives", ".banner"].map((part) => document.querySelector(part).textContent));
+  await page.keyboard.down("Space");
+  await page.getByRole("heading", { name: "Bugs fixed" }).waitFor();
+  await page.keyboard.up("Space");
+  const result = await read();
+  await page.evaluate(() => { for (const pickup of game.pickups) Object.assign(pickup, { x: game.ship.x, y: game.ship.y }); });
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await read(), result);
+  assert.equal(await page.locator(".card p").textContent(), `${result[0]} points`);
+
+  await page.getByRole("button", { name: "Play again" }).click();
+  await page.getByRole("img", { name: "Lives: 3" }).waitFor();
+  assert.equal(await page.locator(".score").textContent(), "0");
+});
+
 test("the game's floor fills wide, short windows and stays small", () => {
   for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [3440, 400], [1440, 269], [1440, 200], [1920, 60], [1920, 1]]) {
     const camera = new PerspectiveCamera(40, width / height, 10, 8000);

@@ -641,7 +641,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
     const eye = shipEye();
     pointer.rest += dt;
     if (pointer.down || pointer.rest < MOUSE_REST) {
-      ship.a = Math.atan2(pointer.y - eye.y, pointer.x - eye.x);
+      const { x, y } = view.locate(pointer.x, pointer.y);
+      ship.a = Math.atan2(y - eye.y, x - eye.x);
       ship.target = null;
       return;
     }

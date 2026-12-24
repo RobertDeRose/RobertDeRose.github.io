@@ -278,6 +278,18 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
 
   const place = (/** !Vector3 */ v, /** number */ x, /** number */ y, z = 0) => v.set(x - W / 2, H / 2 - y, z);
 
+  /**
+   * The camera leans, so what appears at a point of the window can be somewhere else in the game.
+   * @param {number} x Pixels from the left edge of the window.
+   * @param {number} y Pixels from the top edge of the window.
+   * @return {{x: number, y: number}} Place in the game that appears there.
+   */
+  function locate(x, y) {
+    const { x: right, y: up } = to.set(x / W * 2 - 1, 1 - y / H * 2, 1).unproject(camera).sub(camera.position)
+      .multiplyScalar(-camera.position.z / to.z).add(camera.position);
+    return { x: right + W / 2, y: H / 2 - up };
+  }
+
   /** Moves something away from the camera without changing where or how large it appears. */
   function recede(object, depth) {
     object.position.sub(camera.position).multiplyScalar(depth).add(camera.position);
@@ -498,5 +510,5 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   // Compiling never finishes on a lost context.
   await Promise.race([picture.compile(scene, camera), lost]);
   scene.remove(...samples);
-  return { canvas: renderer.domElement, resize, render, center };
+  return { canvas: renderer.domElement, resize, render, center, locate };
 }
