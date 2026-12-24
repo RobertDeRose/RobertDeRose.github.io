@@ -153,11 +153,10 @@ export function assembleTiles(comb) {
   Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
 }
 
-// Hovering the name, or pressing Enter while it has the focus, shakes its letters harder and
-// harder; after three seconds they blow apart into a game of Asteroids. They return when the player leaves.
-// If the focus rests on the name, it asks for a game like the computer in WarGames (1983).
-const QUESTION = "Do you want to play a game?";
-/** @param {!Array<string>} colors */
+/**
+ * Turns the name into a game of Asteroids on hover or a keyboard reply to the WarGames prompt.
+ * @param {!Array<string>} colors Section colors.
+ */
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
   const chars = [];
@@ -177,9 +176,22 @@ export function animateName(colors) {
   h1.after(terminal);
   // How long the name shakes before the game may start, and at most.
   const FUSE = 3000, PATIENCE = 15000;
-  let state = "idle", starter = "", start = 0, raf = 0, asking = 0;
-  let loading = null, play = null, session = null;
+  let state = "idle", starter = "", start = 0, raf = 0;
+  let loading = null, play = null, session = null, typing = null;
   const timers = [];
+
+  /**
+   * Reveals the line visually while giving screen readers the whole message at once.
+   * @param {string} text An empty line clears the terminal.
+   */
+  function typeLine(text) {
+    if (terminal.textContent === text) return;
+    typing?.cancel();
+    terminal.textContent = text;
+    if (!text) return;
+    const { length } = text;
+    typing = terminal.animate({ width: ["0", `${length}ch`] }, { duration: length * 35, easing: `steps(${length})` });
+  }
 
   /** @param {boolean} transition Whether to ease the letters back into place. */
   function reset(transition) {
@@ -198,7 +210,7 @@ export function animateName(colors) {
   /** @param {number} now */
   function shake(now) {
     if (state !== "shaking") return;
-    // The game keeps loading, so the next hover or Enter may find it ready.
+    // The game keeps loading, so the next attempt may find it ready.
     if (now - start > PATIENCE) return giveUp();
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
@@ -230,8 +242,9 @@ export function animateName(colors) {
   function discard() {
     loading = play = null;
   }
-  /** Settles the name without a game. The next hover or Enter tries again. */
+  /** Settles the name without a game. */
   function giveUp() {
+    typeLine("");
     reset(true);
     rest();
   }
@@ -255,7 +268,7 @@ export function animateName(colors) {
   }
   /**
    * Starts to shake the name, unless it must stay still.
-   * @param {string} by What started it, "key" or "pointer". Only that can stop it, but Enter takes over from a pointer.
+   * @param {string} by Either "key" or "pointer". A keyboard reply takes over a pointer countdown.
    */
   function ignite(by) {
     if (!ctx || reduced) return;
@@ -265,36 +278,33 @@ export function animateName(colors) {
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);
   }
-  /** Lets Tab reach the name only while Enter does something there. */
+  /** Lets Tab reach the name only when the game is available. */
   function invite() {
     h1.tabIndex = ctx && !reduced ? 0 : -1;
-  }
-  /** Types the question, but only for someone who uses the keyboard. */
-  function ask() {
-    if (state === "shaking" || !h1.matches(":focus-visible")) return;
-    const { length } = QUESTION;
-    terminal.textContent = QUESTION;
-    terminal.animate({ width: ["0", `${length}ch`] }, { duration: length * 70, easing: `steps(${length})` });
-  }
-  function hush() {
-    clearTimeout(asking);
-    terminal.textContent = "";
   }
   invite();
   motion.addEventListener("change", (event) => {
     invite();
     if (!event.matches) return;
-    hush();
+    typeLine("");
     reset(false);
   });
   h1.addEventListener("focus", () => {
-    if (h1.tabIndex === 0) asking = setTimeout(ask, FUSE);
+    if (h1.tabIndex === 0 && state !== "playing" && h1.matches(":focus-visible")) typeLine("SHALL WE PLAY A GAME? [Y/N]");
   });
   h1.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.repeat && state !== "playing") ignite("key");
+    if (h1.tabIndex < 0 || state === "playing" || event.repeat || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "y" || key === "enter") {
+      typeLine("LOVE TO. HOW ABOUT ASTEROIDS?");
+      ignite("key");
+    } else if (key === "n" || key === "escape") {
+      giveUp();
+    }
   });
   h1.addEventListener("blur", () => {
-    hush();
+    typeLine("");
     if (state === "shaking" && starter === "key") reset(true);
   });
   h1.addEventListener("pointerenter", () => {

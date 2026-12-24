@@ -89,11 +89,14 @@ opens the print dialog with the print stylesheet.
   portrait and stops both background animations. The portrait stays still if
   motion is enabled again. The résumé stacks its main sections in print, with
   two project columns and three skill columns.
-- Hovering the homepage name starts a 3D game of Asteroids after three seconds,
-  or as soon as it has loaded after that. So does pressing Enter while the name
-  has the keyboard focus, or holding a finger on it. Leaving the name earlier
-  cancels the start. After three seconds of focus it asks for a game in the
-  style of the computer in WarGames (1983). The portrait is the ship and fires
+- Hover over the homepage name or hold a finger on it for three seconds to
+  play Asteroids. Moving away early cancels the countdown. Tab to the name
+  and it immediately starts typing `SHALL WE PLAY A GAME? [Y/N]`, a nod to
+  *WarGames* (1983). Press Y or Enter at any time, even while it types.
+  The terminal replies `LOVE TO. HOW ABOUT ASTEROIDS?` during the three-second
+  countdown. Press N or Escape to dismiss the invitation or cancel the countdown.
+  Tabbing away also cancels a keyboard start. The game opens once the countdown
+  ends and loading finishes. The portrait is the ship and fires
   laser pulses from its eye. The letters are the first wave. In the second they
   line up and dive at the ship while the project tiles fly in. The boss is the
   Monolith, a black slab with HAL's eye at the top. Breaking half of its modules

@@ -331,7 +331,37 @@ test("hovering the name starts a game that gives the page back", async (t) => {
   assert.ok(await link.evaluate((element) => element === document.activeElement));
 });
 
-test("Enter on the focused name starts the game", async (t) => {
+test("Tab invites a game immediately and N or Escape can decline it", async (t) => {
+  const { build, dist } = fixture(t);
+  build(false);
+  const page = await openSite(t, dist);
+  await page.clock.install();
+  await page.goto("http://site.test/index.html");
+  const terminal = page.locator(".terminal"), name = page.locator(".intro h1");
+  const question = "SHALL WE PLAY A GAME? [Y/N]";
+  await page.keyboard.press("Tab");
+  assert.equal(await terminal.textContent(), question);
+  await page.keyboard.press("Control+y");
+  await name.hover();
+  await page.mouse.move(0, 0);
+  assert.equal(await terminal.textContent(), question);
+  await page.keyboard.press("n");
+  assert.equal(await terminal.textContent(), "");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await terminal.textContent(), question);
+  await page.keyboard.press("Y");
+  assert.equal(await terminal.textContent(), "LOVE TO. HOW ABOUT ASTEROIDS?");
+  await page.waitForFunction(() => document.querySelector("h1 .ch").style.transform);
+  await page.keyboard.press("Escape");
+  await restored(page);
+  assert.equal(await terminal.textContent(), "");
+  assert.ok(await name.evaluate((element) => element === document.activeElement));
+  await page.clock.fastForward(3500);
+  assert.equal(await page.locator("dialog.game").count(), 0);
+});
+
+test("Y and Enter on the focused name start the game", async (t) => {
   const { build, dist } = fixture(t);
   build(false);
   const page = await openSite(t, dist);
@@ -352,31 +382,40 @@ test("Enter on the focused name starts the game", async (t) => {
   assert.equal(await game.count(), 0);
   await page.mouse.move(0, 0);
 
-  // The question waits for the focus to rest on the name, and goes away with it.
+  // The question fits above the name and disappears when focus moves on.
   const terminal = page.locator(".terminal");
   assert.equal(await terminal.textContent(), "");
   await page.keyboard.press("Shift+Tab");
-  await page.getByText("Do you want to play a game?").waitFor();
-  for (const height of [520, 550, 900]) {
-    await page.setViewportSize({ width: 1366, height });
+  assert.equal(await terminal.textContent(), "SHALL WE PLAY A GAME? [Y/N]");
+  // Ignore the blinking cursor, which runs until the line clears.
+  const duration = await terminal.evaluate(async (line) => {
+    const typing = line.getAnimations().find((animation) => animation.effect.getTiming().iterations === 1);
+    await typing?.finished;
+    return typing?.effect.getTiming().duration ?? 0;
+  });
+  assert.ok(duration <= 1000, "The question should finish typing within a second");
+  for (const [width, height] of [[320, 640], [1366, 520], [1366, 550], [1366, 900]]) {
+    await page.setViewportSize({ width, height });
     const box = await terminal.boundingBox();
-    assert.ok(box.y >= 0 && box.y + box.height < (await name.boundingBox()).y, `The question is cut off at a height of ${height}`);
+    assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height < (await name.boundingBox()).y,
+      `The question is cut off at ${width}x${height}`);
   }
   await page.keyboard.press("Tab");
   assert.equal(await terminal.textContent(), "");
 
   await page.keyboard.press("Shift+Tab");
-  for (const hovered of [false, true]) {
-    if (hovered) await name.hover();
-    await page.keyboard.press("Enter");
-    // The pointer cannot stop what Enter has started.
+  for (const key of ["y", "Enter"]) {
+    if (key === "Enter") await name.hover();
+    await page.keyboard.press(key);
+    assert.equal(await terminal.textContent(), "LOVE TO. HOW ABOUT ASTEROIDS?");
+    // The pointer cannot stop a keyboard launch.
     await name.hover();
     await page.mouse.move(0, 0);
     await game.waitFor();
     await page.keyboard.press("Escape");
     await restored(page);
     assert.ok(await focused());
-    // The name accepts Enter again once its last letter has landed.
+    // The name accepts another reply once its last letter has landed.
     await page.waitForTimeout(500);
   }
 
