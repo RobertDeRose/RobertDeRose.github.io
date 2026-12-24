@@ -1,42 +1,26 @@
 // Draws the easter egg in WebGL. The game rules live in asteroids.mjs and use screen pixels.
 // This file turns that state into meshes, so depth, lighting and glow never affect play.
 import {
-  AdditiveBlending, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HalfFloatType, IcosahedronGeometry,
-  InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D, PMREMGenerator,
-  PerspectiveCamera, PlaneGeometry, PointLight, RingGeometry, Scene, ShaderMaterial, ShapePath, Sprite,
-  SpriteMaterial, TetrahedronGeometry, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AdditiveBlending, Color, DirectionalLight, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D, PMREMGenerator, PerspectiveCamera,
+  PlaneGeometry, PointLight, Scene, ShaderMaterial, ShapePath, Sprite, SpriteMaterial, TetrahedronGeometry, Vector3,
+  WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { createFloor } from "./asteroids-floor.mjs";
 import { beetles, createMonolith, drawImage, hexagon, paint, slab, solid } from "./asteroids-meshes.mjs";
+import { createPicture } from "./asteroids-picture.mjs";
 import glyphs from "./glyphs.mjs";
 
 const TAU = Math.PI * 2;
 const RED = "#ff2438", BACKGROUND = "#070a10", DARK = "#0e1420";
-// The floor tilts by TILT and recedes into the distance while the boss lives.
-const FOV = 40, LEAN = .16, TILT = .7, FLOOR = -240, CELL = 38, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
+// The camera leans by LEAN toward the ship.
+const FOV = 40, LEAN = .16, MAX_SPARKS = 500, MAX_PULSES = 40, MAX_HITS = 8;
 // Each step down trades sharpness, then glow, for speed.
-const QUALITY = [{ ratio: 2, bloom: true }, { ratio: 1, bloom: true }, { ratio: 1, bloom: false }, { ratio: .6, bloom: false }];
-// Tears the picture into shifted rows and splits its colors. It never flashes the whole screen.
-const GLITCH = {
-  uniforms: { tDiffuse: { value: null }, amount: { value: 0 }, time: { value: 0 } },
-  vertexShader: "varying vec2 v; void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-  fragmentShader: `
-    varying vec2 v; uniform sampler2D tDiffuse; uniform float amount, time;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec2 cell = vec2(floor(v.y * 34.), floor(time * 9.));
-      float tear = step(1. - amount * .3, hash(cell)) * (hash(cell + 7.) - .5) * .1 * amount;
-      float split = amount * .003 + abs(tear) * .2;
-      vec2 p = vec2(v.x + tear, v.y);
-      gl_FragColor = vec4(texture2D(tDiffuse, p + vec2(split, 0.)).r, texture2D(tDiffuse, p).g,
-        texture2D(tDiffuse, p - vec2(split, 0.)).b, 1.);
-    }`,
-};
+const QUALITY = [
+  { ratio: 2, glow: true, samples: 4 }, { ratio: 1, glow: true, samples: 4 },
+  { ratio: 1, glow: false, samples: 0 }, { ratio: .6, glow: false, samples: 0 },
+];
 // The portrait's cybernetic eye, relative to the center of the image. One is half its size.
 const EYE = { x: .135, y: .16 };
 
@@ -109,7 +93,7 @@ function beamMaterial(color) {
  * @return {!Promise<!Object>}
  */
 export async function createScene(projects, portrait, font, monolith, alarm, onLost) {
-  const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  const renderer = new WebGLRenderer({ antialias: false, depth: false, powerPreference: "high-performance" });
   renderer.toneMapping = NeutralToneMapping;
   renderer.domElement.setAttribute("aria-hidden", "true");
   const lost = new Promise((_, reject) => {
@@ -126,13 +110,8 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   pmrem.dispose();
   const camera = new PerspectiveCamera(FOV, 1, 10, 8000);
 
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
-  const bloom = new UnrealBloomPass(undefined, .38, .5, 1);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  const glitch = new ShaderPass(GLITCH);
-  composer.addPass(glitch);
+  const picture = createPicture(renderer), floor = createFloor(scene, camera, LEAN, alarm);
+  scene.add(floor.mesh);
 
   const sun = new DirectionalLight("#dfe8ff", 1.9);
   sun.position.set(-.5, .8, 1);
@@ -160,13 +139,6 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     scene.add(sprite);
     return sprite;
   };
-
-  // The floor continues the page's lattice as solid tiles with glowing outlines.
-  const plateGeometry = new CylinderGeometry(CELL * .93, CELL * .93, 40, 6).rotateX(Math.PI / 2).translate(0, 0, -20);
-  const rimGeometry = new RingGeometry(CELL * .87, CELL * .93, 6, 1, Math.PI / 6);
-  const plateMaterial = new MeshStandardMaterial({ color: "#0b111c", metalness: .35, roughness: .5, envMapIntensity: .35 });
-  const rimMaterial = new MeshBasicMaterial({ blending: AdditiveBlending, transparent: true, depthWrite: false });
-  let plates, rims, cells = [];
 
   const hexGeometry = solid(hexagon(), .3, .06);
   // Map the unit hexagon's coordinates onto its picture.
@@ -230,6 +202,14 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     return heatable(mesh);
   }
 
+  const titleGeometry = new PlaneGeometry(3, 1);
+
+  /** @param {!Object} project Its name and power-up. */
+  function titleMesh(project) {
+    return new Mesh(titleGeometry, new MeshBasicMaterial({ map: titles.get(project), transparent: true, depthTest: false,
+      depthWrite: false, side: DoubleSide }));
+  }
+
   /** Remembers how a mesh glows when it is cool. */
   function heatable(mesh) {
     mesh.userData.glow = mesh.userData.materials.filter((material) => material.emissive)
@@ -246,7 +226,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
   const hot = new Color(RED);
 
-  const picture = headTexture(portrait), faceGeometry = headGeometry();
+  const likeness = headTexture(portrait), faceGeometry = headGeometry();
 
   /** Sculpts the portrait over a hexagonal badge. */
   function cyborg() {
@@ -256,7 +236,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       new MeshStandardMaterial({ color: RED, emissive: RED, emissiveIntensity: 1.3, metalness: .4, roughness: .3 }),
     ]);
     const face = new Mesh(faceGeometry, new MeshStandardMaterial({
-      map: picture, emissiveMap: picture, emissive: "#fff", emissiveIntensity: .42,
+      map: likeness, emissiveMap: likeness, emissive: "#fff", emissiveIntensity: .42,
       alphaTest: .5, roughness: .55, metalness: .1,
     }));
     eye.position.set(EYE.x, EYE.y, headDepth(EYE.x, EYE.y) + .02);
@@ -292,80 +272,15 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   scene.add(sparks);
 
   const meshes = new Map();
-  const dummy = new Object3D(), tint = new Color(), mix = new Color(), from = new Vector3(), to = new Vector3();
-  let W = 1, H = 1, level = 0, slow = 0, shake = 0, tilt = 0, nearCells = 0, bossDepth = 1;
+  const dummy = new Object3D(), from = new Vector3(), to = new Vector3();
+  let W = 1, H = 1, level = 0, slow = 0, shake = 0, tilt = 0, bossDepth = 1;
 
   const place = (/** !Vector3 */ v, /** number */ x, /** number */ y, z = 0) => v.set(x - W / 2, H / 2 - y, z);
-
-  /** @return {number} How far to recede from a height on the screen to the floor. */
-  function floorDepth(y) {
-    const { z } = camera.position, slope = Math.tan(TILT * tilt);
-    return (z - FLOOR + H * (1 - FLOOR / z) / 2 * slope) / (z - (H / 2 - y) * slope);
-  }
 
   /** Moves something away from the camera without changing where or how large it appears. */
   function recede(object, depth) {
     object.position.sub(camera.position).multiplyScalar(depth).add(camera.position);
     object.scale.multiplyScalar(depth);
-  }
-
-  function layFloor() {
-    for (const mesh of [plates, rims]) {
-      if (mesh) { scene.remove(mesh); mesh.dispose(); }
-    }
-    cells = [];
-    const { x, y, z } = camera.position, bottom = -H * (1 - FLOOR / z) / 2, laid = new Map();
-    const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL;
-    // Lay the flat floor first, then the rest that comes into view when it tilts around the bottom of the screen.
-    for (const angle of [0, TILT]) {
-      const sin = Math.sin(angle), cos = Math.cos(angle), edges = [];
-      let first = 0, last = 0;
-      /** Follows a corner of the view to the floor. */
-      const corner = (/** number */ side, /** number */ end) => {
-        const ray = from.set(side, end, .5).unproject(camera).sub(camera.position);
-        const { y: height, z: depth } = camera.position;
-        ray.multiplyScalar(((bottom - height) * sin + (FLOOR - depth) * cos) / (ray.y * sin + ray.z * cos));
-        const along = bottom + (ray.y + height - bottom) / cos;
-        first = Math.min(first, along);
-        last = Math.max(last, along);
-        return [Math.abs(ray.x + camera.position.x), along];
-      };
-      // The camera leans with the ship, so cover all it sees from its farthest corners. The left mirrors the right.
-      for (const up of [-1, 1]) {
-        camera.position.set(W / 2 * LEAN, H / 2 * LEAN * up, z);
-        camera.lookAt(0, 0, 0);
-        camera.updateMatrixWorld();
-        corner(1, -1);
-        corner(1, 1);
-        edges.push([...corner(-1, -1), ...corner(-1, 1)]);
-      }
-      for (let row = Math.floor(first / stepY) - 1; row <= Math.ceil(last / stepY) + 1; row++) {
-        const reach = edges.map(([x1, y1, x2, y2]) => x1 + (x2 - x1) * (row * stepY - y1) / (y2 - y1));
-        const cols = Math.ceil(Math.max(...reach) / stepX) + 1, done = laid.get(row) ?? -1;
-        for (let col = -cols; col <= cols; col++) {
-          if (Math.abs(col) > done) cells.push([(col + (row & 1) / 2) * stepX, row * stepY]);
-        }
-        laid.set(row, cols);
-      }
-      if (!angle) nearCells = cells.length;
-    }
-    camera.position.set(x, y, z);
-    plates = new InstancedMesh(plateGeometry, plateMaterial, cells.length);
-    rims = new InstancedMesh(rimGeometry, rimMaterial, cells.length);
-    rims.setColorAt(0, tint);
-    for (const mesh of [plates, rims]) {
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-    }
-  }
-
-  function applyQuality() {
-    const { ratio, bloom: glowing } = QUALITY[level];
-    composer.setPixelRatio(Math.min(devicePixelRatio, ratio));
-    renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
-    composer.setSize(W, H);
-    renderer.setSize(W, H, false);
-    bloom.enabled = glowing;
   }
 
   /** @param {number} width @param {number} height */
@@ -376,64 +291,8 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     // At this distance one unit at depth zero is exactly one CSS pixel.
     camera.position.z = H / 2 / Math.tan(FOV * Math.PI / 360);
     camera.updateProjectionMatrix();
-    applyQuality();
-    layFloor();
-  }
-
-  const panic = new Color(alarm), caution = new Color("#ffb020");
-  const noise = (/** number */ a, /** number */ b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
-
-  /** Raises and lights the floor where ripples pass. */
-  function drawFloor(state) {
-    const { z } = camera.position, depth = 1 - FLOOR / z, size = Math.max(W, H), bottom = -H * depth / 2;
-    const sin = Math.sin(TILT * tilt), cos = Math.cos(TILT * tilt);
-    tint.set(state.tint);
-    plates.count = rims.count = tilt > .001 ? cells.length : nearCells;
-    for (let i = 0; i < plates.count; i++) {
-      const [x, along] = cells[i], y = bottom + (along - bottom) * cos, back = FLOOR - (along - bottom) * sin;
-      // Where this tile appears at the depth of the game.
-      const near = z / (z - back), sx = x * near + W / 2, sy = H / 2 - y * near;
-      let light = .1 + .06 * Math.sin(sx * .006 + sy * .004 + state.time * 1.2), lift = 0;
-      mix.copy(tint);
-      if (state.ship) light += Math.max(0, 1 - Math.hypot(sx - state.ship.x, sy - state.ship.y) / 220) * .3;
-      for (const r of state.ripples) {
-        const d = Math.abs(Math.hypot(sx - r.x, sy - r.y) - r.t);
-        if (d > 60) continue;
-        const wave = (1 - d / 60) * Math.max(0, 1 - r.t / (size * 1.2));
-        light += wave * 1.5;
-        lift += wave * 70;
-        mix.lerp(r.color, wave);
-      }
-      // Panicking tiles jump at random. Whole lines warn, then slam up to the height of the game.
-      if (state.boss && noise(i, Math.floor(state.time * 2.5)) > .94) {
-        light += .5;
-        lift += 60;
-        mix.lerp(panic, .8);
-      }
-      let up = 0;
-      for (const { axis, at, half, rise, warning } of state.hazards) {
-        if (Math.abs((axis === "x" ? sx : sy) - at) > half) continue;
-        mix.lerp(warning ? caution : panic, .9);
-        light = warning ? .5 + .4 * Math.sin(state.time * 14) ** 2 : 1.6;
-        up = Math.max(up, rise);
-      }
-      // Rising tiles come closer, so pull them in to stay over their line.
-      const spread = 1 + (near - 1) * up;
-      dummy.position.set(x * spread, (y + sin * lift) * spread, (back + cos * lift) * (1 - up));
-      dummy.rotation.x = -TILT * tilt * (1 - up);
-      dummy.scale.setScalar(1 + (near * depth - 1) * up);
-      dummy.updateMatrix();
-      plates.setMatrixAt(i, dummy.matrix);
-      dummy.position.y += sin;
-      dummy.position.z += cos;
-      dummy.updateMatrix();
-      rims.setMatrixAt(i, dummy.matrix);
-      // Distant tiles fade.
-      rims.setColorAt(i, mix.multiplyScalar(light * (up ? 1 : Math.sqrt(near * depth))));
-    }
-    dummy.rotation.x = 0;
-    dummy.scale.setScalar(1);
-    plates.instanceMatrix.needsUpdate = rims.instanceMatrix.needsUpdate = rims.instanceColor.needsUpdate = true;
+    picture.resize(W, H, QUALITY[level]);
+    floor.lay(W, H);
   }
 
   /** Stretches a beam between two points and turns its width toward the camera. */
@@ -497,18 +356,14 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   function drawBoss(state) {
     boss.body.visible = boss.halo.visible = bossEye.visible = Boolean(state.boss);
     bossLight.intensity = 0;
-    // The kernel panic breaks up the picture for as long as the boss lives.
-    glitch.enabled = state.glitch > 0;
-    glitch.uniforms.amount.value = state.glitch;
-    glitch.uniforms.time.value = state.time;
     if (!state.boss) return;
     place(boss.body.position, state.boss.x, state.boss.y);
     boss.update(state.boss, state.time, state.ship);
     recede(boss.body, bossDepth);
     place(boss.halo.position, state.boss.x, state.boss.y);
     boss.halo.scale.setScalar(state.boss.r);
-    boss.halo.rotation.x = -TILT * tilt;
-    recede(boss.halo, .98 * floorDepth(state.boss.y));
+    boss.halo.rotation.x = -floor.slope(tilt);
+    recede(boss.halo, .98 * floor.depth(state.boss.y, tilt));
     boss.body.updateMatrixWorld(true);
     boss.eye.getWorldPosition(bossEye.position);
     bossEye.scale.setScalar(state.boss.r * bossDepth * (state.boss.exposed ? .85 + .12 * Math.sin(state.time * 7) : .42));
@@ -531,7 +386,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       let mesh = meshes.get(thing);
       if (!mesh) {
         mesh = thing.powerup
-          ? new Mesh(titleGeometry, new MeshBasicMaterial({ map: titles.get(thing.look), transparent: true, depthTest: false, depthWrite: false, side: DoubleSide }))
+          ? titleMesh(thing.look)
           : rockMesh(thing.look);
         meshes.set(thing, mesh);
         scene.add(mesh);
@@ -553,7 +408,13 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       heat(mesh, thing.heat);
     }
   }
-  const titleGeometry = new PlaneGeometry(3, 1);
+
+  /** @param {string} color @return {!Color} Brighter than the screen, so that it glows. */
+  function sparkColor(color) {
+    if (!sparkColors.has(color)) sparkColors.set(color, new Color(color).multiplyScalar(1.8));
+    return sparkColors.get(color);
+  }
+  const sparkColors = new Map();
 
   function drawSparks(state) {
     const count = Math.min(MAX_SPARKS, state.sparks.length);
@@ -564,7 +425,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       dummy.scale.setScalar(s.size * Math.min(1, s.life * 2));
       dummy.updateMatrix();
       sparks.setMatrixAt(i, dummy.matrix);
-      sparks.setColorAt(i, mix.set(s.color).multiplyScalar(1.8));
+      sparks.setColorAt(i, sparkColor(s.color));
     }
     dummy.rotation.set(0, 0, 0);
     dummy.scale.setScalar(1);
@@ -582,7 +443,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     if (slow > 1 && level < QUALITY.length - 1) {
       level++;
       slow = 0;
-      applyQuality();
+      picture.resize(W, H, QUALITY[level]);
     }
     for (const mesh of [sight, ...bolts]) mesh.visible = false;
     for (const sprite of impacts) sprite.visible = false;
@@ -607,16 +468,16 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     tilt += ((state.boss ? 1 : 0) - tilt) * (1 - Math.exp(-1.6 * dt));
     if (state.boss) {
       // The boss stands where its foot meets the floor.
-      bossDepth = .95 * floorDepth(state.boss.y + state.boss.r * 1.125);
+      bossDepth = .95 * floor.depth(state.boss.y + state.boss.r * 1.125, tilt);
     }
-    drawFloor(state);
+    floor.update(state, tilt);
     sync(state);
     drawShip(state, dt);
     drawPulses(state);
     drawBoss(state);
     drawSparks(state);
-    if (QUALITY[level].bloom) composer.render();
-    else renderer.render(scene, camera);
+    // The kernel panic breaks up the picture for as long as the boss lives.
+    picture.render(scene, camera, state.glitch, state.time);
   }
 
   /** Levels the camera so the first frame lines up with the page. */
@@ -626,11 +487,15 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
   }
 
   resize(innerWidth, innerHeight);
-  // Compile shaders ahead of time, including one of each kind of rock.
-  const samples = [rockMesh({ text: Object.keys(glyphs)[0], color: "#fff" }), ...projects.slice(0, 1).map(rockMesh), rockMesh({ kind: "bug", color: "#fff" })];
+  // Compile shaders ahead of time with one of each kind of thing. These are never disposed of, since a
+  // shader is dropped along with its last user, and compiling it again would stall the game.
+  const color = "#fff", first = projects.slice(0, 1);
+  const looks = [{ text: Object.keys(glyphs)[0], color }, { kind: "bug", color }, { kind: "service", color, wide: 1 },
+    { kind: "error", color, wide: 1, message: " " }, ...first];
+  const samples = [...looks.map(rockMesh), ...first.map(titleMesh)];
   scene.add(...samples);
   // Compiling never finishes on a lost context.
-  await Promise.race([renderer.compileAsync(scene, camera), lost]);
+  await Promise.race([picture.compile(scene, camera), lost]);
   scene.remove(...samples);
   return { canvas: renderer.domElement, resize, render, center };
 }

@@ -62,7 +62,7 @@ await build({
   entryPoints: ["dist/js/asteroids.mjs"], outfile: "dist/js/asteroids.mjs", allowOverwrite: true,
   bundle: true, minify: true, format: "esm", target: "es2022", logLevel: "warning",
 });
-for (const inlined of ["asteroids-scene", "asteroids-meshes", "asteroids-sound", "glyphs"]) rmSync(`dist/js/${inlined}.mjs`);
+for (const inlined of ["asteroids-scene", "asteroids-floor", "asteroids-meshes", "asteroids-picture", "asteroids-sound", "glyphs"]) rmSync(`dist/js/${inlined}.mjs`);
 
 if (privatePdf) {
   const finished = await stampLocal(pdf, layout, contact);

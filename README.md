@@ -106,13 +106,14 @@ opens the print dialog with the print stylesheet.
   the name still, and the name settles if the browser cannot run WebGL.
 - `site/js/asteroids.mjs` holds the game rules and `site/js/asteroids-scene.mjs`
   draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
+  `site/js/asteroids-floor.mjs` moves and lights the floor's tiles on the graphics
+  card, and `site/js/asteroids-picture.mjs` adds the glow and the screen tearing.
   `site/js/asteroids-sound.mjs` synthesizes the effects and music. The only
   recording is `site/audio/game-over.mp3`, a two-second clip from the film
   Aliens (1986). The Game over card credits it. The build extracts the letter
   outlines from the Anton font and bundles everything into
   `dist/js/asteroids.mjs`, which the browser downloads only while the name is
-  shaking. Slow devices drop to a lower resolution, then lose the glow and the
-  boss arena's screen tearing.
+  shaking. Slow devices drop to a lower resolution, then lose the glow.
 - `resume-theme/print.js` defines paper geometry and scaling.
   `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
   the stamping font paired with the printed contact font when changing typography.
