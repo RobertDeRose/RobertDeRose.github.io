@@ -59,11 +59,16 @@ const outlines = Object.fromEntries([...new Set(heading.toUpperCase())].map((let
 }));
 writeFileSync("dist/js/glyphs.mjs", `export default ${JSON.stringify(outlines)};
 export const capHeight = ${font.capHeight / font.unitsPerEm};\n`);
-await build({
-  entryPoints: ["dist/js/asteroids.mjs"], outfile: "dist/js/asteroids.mjs", allowOverwrite: true,
+const game = "dist/js/asteroids.mjs";
+const { metafile } = await build({
+  entryPoints: [game], outfile: game, allowOverwrite: true, metafile: true,
+  // The page has already loaded the projects.
+  external: ["./projects.mjs"],
   bundle: true, minify: true, format: "esm", target: "es2022", logLevel: "warning",
 });
-for (const inlined of ["asteroids-scene", "asteroids-floor", "asteroids-meshes", "asteroids-picture", "asteroids-sound", "glyphs"]) rmSync(`dist/js/${inlined}.mjs`);
+for (const inlined of Object.keys(metafile.inputs)) {
+  if (inlined.startsWith("dist/") && inlined !== game) rmSync(inlined);
+}
 
 if (privatePdf) {
   const finished = await stampLocal(pdf, layout, contact);
