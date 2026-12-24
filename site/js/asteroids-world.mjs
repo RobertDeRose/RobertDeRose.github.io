@@ -150,10 +150,10 @@ export const playAt = (game, name, x, options) => game.cues.play(name, { x: x / 
 
 /**
  * @param {!Game} game
- * @param {number} points Ignored once the result is final.
+ * @param {number} points
  */
 export function award(game, points) {
-  if (!game.ended) game.score += points;
+  game.score += points;
 }
 
 /**

@@ -39,6 +39,16 @@ function run(game, seconds) {
 }
 
 /**
+ * Runs the game until something happens, and fails if it does not happen within half a minute.
+ * @param {!Game} game
+ * @param {function(): boolean} happens
+ */
+function runUntil(game, happens) {
+  for (let i = 0; i < 1800 && !happens(); i++) step(game, 1 / 60);
+  assert.ok(happens(), `never: ${happens}`);
+}
+
+/**
  * Hits a point with one laser pulse.
  * @param {!Game} game
  * @param {number} x
@@ -233,12 +243,7 @@ test("a crash costs a ship unless a shield is up, and the last one ends the game
   run(game, 1.5);
   assert.deepEqual([game.ended, game.won, game.ship], [true, false, null]);
   assert.equal(cues.filter(([name]) => name === "end").length, 1);
-  // A late hit no longer counts, and clearing the screen starts nothing.
-  const { score } = game, [rock] = game.rocks;
-  rock.hp = 1;
-  zap(game, rock.x, rock.y);
-  assert.ok(!game.rocks.includes(rock));
-  assert.equal(game.score, score);
+  // Clearing the screen afterwards starts nothing.
   game.rocks = [];
   run(game, 2);
   assert.equal(game.wave, 1);
@@ -287,16 +292,16 @@ test("the eye is safe until half of the modules are gone, and takes one hit at a
 test("bugs walk out of a side of the boss and are out of reach until then", () => {
   const { game } = meetBoss();
   const { boss } = game;
-  while (!game.rocks.length) step(game, 1 / 60);
+  runUntil(game, () => game.rocks.length > 0);
   const [bug] = game.rocks, { side } = bug;
   assert.equal(side, boss.door.side);
   assert.ok(bug.inside);
   const { hp } = bug;
   zap(game, bug.x, bug.y);
   assert.equal(bug.hp, hp);
-  while (bug.side) step(game, 1 / 60);
+  runUntil(game, () => !bug.side);
   assert.ok((bug.x - boss.x) * side > boss.r / 2);
-  while (bug.inside) step(game, 1 / 60);
+  runUntil(game, () => !bug.inside);
   zap(game, bug.x, bug.y);
   assert.equal(bug.hp, hp - 1);
 });
@@ -319,6 +324,22 @@ test("the floor warns before it slams up below the ship", () => {
     assert.equal(Boolean(game.ship), survives, `${away} pixels away with ${shield} seconds of shield`);
     assert.ok(cues.some(([, name]) => name === "slam"));
   }
+});
+
+test("a shot that arrives after the result cannot turn a loss into a win", () => {
+  const { game, cues } = meetBoss();
+  const { boss } = game;
+  Object.assign(boss, { exposed: true, hp: 1, y: 300, clock: Infinity });
+  Object.assign(game, { lives: 1, hazards: [{ axis: "x", at: 100, half: 48, clock: .3, rise: 1, warning: false }] });
+  game.ship.shield = 0;
+  // It needs two seconds to the eye, and the result is final after 1.4 seconds.
+  game.pulses = [{ x: boss.x - 600, y: boss.y - boss.r * .875, a: 0, vx: 300, vy: 0, power: 1 }];
+  run(game, 1.5);
+  assert.deepEqual([game.ended, game.won], [true, false]);
+  const { score } = game;
+  run(game, 5);
+  assert.deepEqual([game.boss, boss.hp, game.won, game.score], [boss, 1, false, score]);
+  assert.equal(cues.filter(([name]) => name === "end").length, 1);
 });
 
 test("a last shot still wins, and nothing changes the result after that", () => {

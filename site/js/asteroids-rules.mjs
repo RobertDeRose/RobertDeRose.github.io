@@ -317,12 +317,13 @@ function fade(game, dt) {
 }
 
 /**
- * After a pause, launches the next ship or makes the result final. The last ship's laser can still win until then.
+ * After a pause, launches the next ship or makes the result final. The last ship's shots can still win until then.
  * @param {!Game} game
  */
 function endPause(game) {
   if (game.over) {
     game.ended = true;
+    game.pulses = [];
     if (game.won) game.cues.music("won");
     game.cues.end();
   } else if (!game.ship) {
