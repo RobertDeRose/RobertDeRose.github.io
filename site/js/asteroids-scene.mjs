@@ -487,7 +487,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     player.head.rotation.set(0, 0, 0);
   }
 
-  resize(innerWidth, innerHeight);
+  resize(Math.max(1, innerWidth), Math.max(1, innerHeight));
   // Compile shaders ahead of time with one of each kind of thing. These are never disposed of, since a
   // shader is dropped along with its last user, and compiling it again would stall the game.
   const color = "#fff", first = projects.slice(0, 1);

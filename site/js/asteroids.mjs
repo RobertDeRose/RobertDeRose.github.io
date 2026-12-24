@@ -129,8 +129,9 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   function resize() {
     const oldW = W || innerWidth, oldH = H || innerHeight;
-    W = innerWidth;
-    H = innerHeight;
+    // A window can shrink to nothing, but everything must find its place again when it grows.
+    W = Math.max(1, innerWidth);
+    H = Math.max(1, innerHeight);
     unit = Math.max(.6, Math.min(1.15, Math.min(W, H) / 800));
     for (const thing of [ship, boss, ...(rocks ?? []), ...(pickups ?? [])]) {
       if (thing) { thing.x *= W / oldW; thing.y *= H / oldH; }

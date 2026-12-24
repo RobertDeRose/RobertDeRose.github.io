@@ -7,6 +7,9 @@ import {
 
 // The floor lies DROP below the game, and tilts by TILT into the distance while the boss lives.
 const CELL = 38, DROP = 240, TILT = .7, MAX_RIPPLES = 64, MAX_LINES = 8;
+// The floor ends here on each side. Windows more than about ten times wider than tall could see farther, but would need
+// millions of tiles.
+const MAX_REACH = 30000;
 
 const TILE = `
   #include <common>
@@ -196,7 +199,7 @@ export function createFloor(scene, camera, lean, alarm) {
         const at = Math.min(last, Math.max(first, row * stepY));
         const next = Math.max(1, edge.findIndex(([, y]) => y >= at)), [[x1, y1], [x2, y2]] = edge.slice(next - 1);
         const reach = x1 + (x2 - x1) * (at - y1) / (y2 - y1 || 1);
-        const cols = Math.ceil(reach / stepX) + 1, done = laid.get(row) ?? -1;
+        const cols = Math.ceil(Math.min(reach, MAX_REACH) / stepX) + 1, done = laid.get(row) ?? -1;
         for (let col = -cols; col <= cols; col++) {
           if (Math.abs(col) > done) cells.push((col + (row & 1) / 2) * stepX, row * stepY, Math.random());
         }

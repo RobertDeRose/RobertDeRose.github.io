@@ -393,7 +393,7 @@ test("the page comes back if the game cannot open", async (t) => {
 });
 
 test("the game's floor fills wide, short windows and stays small", () => {
-  for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [3440, 400], [1440, 269], [1440, 200]]) {
+  for (const [width, height] of [[1440, 900], [2560, 500], [1920, 360], [3440, 400], [1440, 269], [1440, 200], [1920, 60], [1920, 1]]) {
     const camera = new PerspectiveCamera(40, width / height, 10, 8000);
     camera.position.z = height / 2 / Math.tan(Math.PI / 9);
     camera.updateProjectionMatrix();
@@ -401,6 +401,8 @@ test("the game's floor fills wide, short windows and stays small", () => {
     floor.lay(width, height);
     const tiles = floor.mesh.geometry.getAttribute("cell"), { count } = tiles, { z } = camera.position;
     assert.ok(count > 1000 && count < 150000, `${width}x${height} has ${count} tiles`);
+    // The floor ends early in even flatter windows.
+    if (width > height * 9) continue;
 
     // Look along the edges of the view while the camera leans and the floor tilts. There must be a tile wherever they meet.
     const rowHeight = 57, colWidth = 38 * Math.sqrt(3), drop = 240, bottom = -height * (1 + drop / z) / 2, widest = new Map();
