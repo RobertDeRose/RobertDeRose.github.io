@@ -75,7 +75,7 @@ function beamMaterial(color) {
         float y = min(1., abs(v.y - .5) * 2.), x = v.x * length;
         float flow = .8 + .2 * sin(x * .09 - time * 60.) * sin(x * .031 - time * 37.);
         float ends = smoothstep(0., 6., x) * smoothstep(0., 6., length - x);
-        float glow = pow(1. - y, 2.5) * flow, core = smoothstep(.22, .05, y);
+        float glow = pow(1. - y, 2.5) * flow, core = 1. - smoothstep(.05, .22, y);
         gl_FragColor = vec4((color * (glow * 1.6 + core * 2.5) + vec3(core * .22)) * power * ends, 1.);
       }`,
     transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false, side: DoubleSide,

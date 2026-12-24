@@ -155,7 +155,8 @@ export function createFloor(scene, camera, lean, alarm) {
     varying vec3 vLight, vGlow;
     varying float vEdge;
     void main() {
-      float soft = fwidth(vEdge) / 2.;
+      // The sides are flat, but the two ends of a step must differ.
+      float soft = max(fwidth(vEdge), .0001) / 2.;
       gl_FragColor = vec4(vLight + vGlow * smoothstep(.9355 - soft, .9355 + soft, vEdge), 1.);
     }` });
   const geometry = tileGeometry(), mesh = new Mesh(geometry, material);
