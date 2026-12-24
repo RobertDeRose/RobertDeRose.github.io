@@ -99,7 +99,7 @@ const LIVES = 3;
 export const jitter = (spread) => (Math.random() - .5) * spread;
 /**
  * @param {!Array<T>} list
- * @return {T} Undefined if the list is empty.
+ * @return {(T|undefined)} Undefined if the list is empty.
  * @template T
  */
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];

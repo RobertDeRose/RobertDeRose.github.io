@@ -5,6 +5,8 @@ import {
 } from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
+/** @import {Camera, Object3D, Scene, WebGLRenderer} from "three" */
+
 // How far each layer of glow spreads, in pixels of that layer. Each is half the size of the one before.
 const GLOW = [3, 5, 7, 9, 11], STRENGTH = .684;
 

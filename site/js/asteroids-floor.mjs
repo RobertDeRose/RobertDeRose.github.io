@@ -5,6 +5,7 @@ import {
   UniformsLib, UniformsUtils, Vector3, Vector4,
 } from "three";
 
+/** @import {PerspectiveCamera, Scene} from "three" */
 /** @import {Game} from "./asteroids-world.mjs" */
 
 // The floor lies DROP below the game, and tilts by TILT into the distance while the boss lives.

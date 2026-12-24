@@ -13,6 +13,7 @@ import { createPicture } from "./asteroids-picture.mjs";
 import { EYE, RED } from "./asteroids-world.mjs";
 import glyphs from "./glyphs.mjs";
 
+/** @import {CanvasTexture, ExtrudeGeometry} from "three" */
 /** @import {Game, Look} from "./asteroids-world.mjs" */
 
 const BACKGROUND = "#070a10", DARK = "#0e1420";

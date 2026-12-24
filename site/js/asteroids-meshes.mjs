@@ -7,6 +7,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { TAU } from "./asteroids-world.mjs";
 
+/** @import {BufferGeometry, Material} from "three" */
 /** @import {Boss, Rock, Ship} from "./asteroids-world.mjs" */
 
 /**
