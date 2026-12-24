@@ -138,6 +138,8 @@ function tileGeometry() {
  * @param {!PerspectiveCamera} camera
  * @param {number} lean How far the camera follows the ship, as a share of the ship's distance from the center.
  * @param {string} alarm Color of panicking tiles.
+ * @return {{mesh: !Mesh, lay: function(number, number), update: function(!Object, number), depth: function(number, number): number,
+ *     slope: function(number): number}} A tilt runs from zero, flat, to one. "slope" turns it into an angle.
  */
 export function createFloor(scene, camera, lean, alarm) {
   const uniforms = {
@@ -163,7 +165,11 @@ export function createFloor(scene, camera, lean, alarm) {
   mesh.frustumCulled = false;
   let near = 0, all = 0;
 
-  /** Lays tiles wherever the camera can see. Call this after the size of the view has changed. */
+  /**
+   * Lays tiles wherever the camera can see. Call this after the size of the view has changed.
+   * @param {number} W Width of the window in CSS pixels.
+   * @param {number} H Height of the window in CSS pixels.
+   */
   function lay(W, H) {
     const cells = [], laid = new Map(), { x, y, z } = camera.position, bottom = -H * (1 + DROP / z) / 2;
     const stepX = Math.sqrt(3) * CELL, stepY = 1.5 * CELL;
@@ -240,7 +246,11 @@ export function createFloor(scene, camera, lean, alarm) {
     });
   }
 
-  /** @return {number} How far something at a height on the screen must recede to reach the floor. */
+  /**
+   * @param {number} y Pixels from the top edge of the window.
+   * @param {number} tilt
+   * @return {number} How far something there must recede to reach the floor, as a multiple of its distance.
+   */
   function depth(y, tilt) {
     const { x: W, y: H, z } = uniforms.view.value, slope = Math.tan(TILT * tilt);
     return (z + DROP + H * (1 + DROP / z) / 2 * slope) / (z - (H / 2 - y) * slope);

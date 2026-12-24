@@ -89,34 +89,40 @@ opens the print dialog with the print stylesheet.
   portrait and stops both background animations. The portrait stays still if
   motion is enabled again. The résumé stacks its main sections in print, with
   two project columns and three skill columns.
-- Hovering the homepage name for three seconds starts a 3D game of Asteroids. So
-  does pressing Enter while the name has the keyboard focus. After three seconds
-  of focus it asks for a game in the style of the computer in WarGames (1983).
-  The portrait is the ship and fires laser pulses from its eye. The letters are
-  the first wave. In the second they line up and dive at the ship while the
-  project tiles fly in. The boss is the Monolith, a black slab with HAL's eye at
-  the top. Breaking half of its modules exposes the eye, while bugs walk out of
-  its backdoor and the arena has a kernel panic. WASD or the arrow keys move the
-  ship and the mouse aims it. Without a mouse the ship aims at the nearest
-  enemy, and on a touchscreen a drag moves it and it also shoots by itself.
-  Press ↑ ↑ ↓ ↓ ← → ← → B A during the game to skip to the boss with three extra
-  lives. Every wave releases project titles as power-ups. Set `powerup` in
-  `projects.json` to `life`, `stasis` (slow time), `overclock` (double damage),
-  `multi` (triple laser) or `shield`. Projects without one take turns. Sound
-  starts with the first click or key, since browsers block it before that, and M
-  mutes it. Esc or the Exit button returns to the page. Reduced motion leaves
-  the name still and out of the tab order, and the name settles if the browser
-  cannot run WebGL.
+- Hovering the homepage name starts a 3D game of Asteroids after three seconds,
+  or as soon as it has loaded after that. So does pressing Enter while the name
+  has the keyboard focus, or holding a finger on it. Leaving the name earlier
+  cancels the start. After three seconds of focus it asks for a game in the
+  style of the computer in WarGames (1983). The portrait is the ship and fires
+  laser pulses from its eye. The letters are the first wave. In the second they
+  line up and dive at the ship while the project tiles fly in. The boss is the
+  Monolith, a black slab with HAL's eye at the top. Breaking half of its modules
+  exposes the eye, while bugs walk out of its backdoor and the arena has a
+  kernel panic. WASD or the arrow keys move the ship, the mouse aims it, and a
+  click or Space shoots. When the mouse has rested for three seconds, or without
+  one, the ship aims at the nearest enemy. On a touchscreen a drag moves it and
+  it also shoots by itself. Press ↑ ↑ ↓ ↓ ← → ← → B A during the first two waves
+  to skip to the boss with three extra lives. Every wave releases project titles
+  as power-ups. Set `powerup` in `projects.json` to `life`, `stasis` (slow
+  time), `overclock` (double damage), `multi` (triple laser) or `shield`.
+  Projects without one get them in this order, by their place in the list.
+  Without any projects there are no power-ups and no second wave. Sound starts
+  with the first click or key, since browsers block it before that, and M mutes
+  it. Esc or the Exit button returns to the page. Reduced motion leaves the name
+  still and out of the tab order, and the name settles if the browser cannot run
+  WebGL.
 - `site/js/asteroids.mjs` holds the game rules and `site/js/asteroids-scene.mjs`
   draws them with three.js, using the models in `site/js/asteroids-meshes.mjs`.
-  `site/js/asteroids-floor.mjs` moves and lights the floor's tiles on the graphics
-  card, and `site/js/asteroids-picture.mjs` adds the glow and the screen tearing.
-  `site/js/asteroids-sound.mjs` synthesizes the effects and music. The only
-  recording is `site/audio/game-over.mp3`, a two-second clip from the film
-  Aliens (1986). The Game over card credits it if it played. The build extracts
-  the letter outlines from the Anton font and bundles everything into
-  `dist/js/asteroids.mjs`, which the browser downloads only while the name is
-  shaking. Slow devices drop to a lower resolution, then lose the glow.
+  `site/js/asteroids-floor.mjs` moves and lights the floor's tiles on the
+  graphics card, and `site/js/asteroids-picture.mjs` adds the glow and the
+  screen tearing. `site/js/asteroids-sound.mjs` synthesizes the effects and
+  music. The only recording is `site/audio/game-over.mp3`, a two-second clip
+  from the film Aliens (1986). The browser downloads it when the sound starts,
+  and the Game over card credits it if it played. The build takes the letters
+  from the heading in `site/index.html`, extracts their outlines from the Anton
+  font and bundles everything but the projects into `dist/js/asteroids.mjs`. The
+  browser downloads that only while the name is shaking. Slow devices drop to a
+  lower resolution, then lose the glow.
 - `resume-theme/print.js` defines paper geometry and scaling.
   `scripts/resume-pdf.mjs` uses the same geometry for contact placement. Keep
   the stamping font paired with the printed contact font when changing typography.

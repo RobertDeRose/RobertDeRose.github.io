@@ -8,6 +8,8 @@ import { createSound } from "./asteroids-sound.mjs";
 import { capHeight } from "./glyphs.mjs";
 import projects from "./projects.mjs";
 
+/** @import {GameView} from "./asteroids-scene.mjs" */
+
 const TAU = Math.PI * 2;
 const LIVES = 3, MAX_LIVES = 5, CHEAT_LIVES = 3, EYE_HP = 35, MODULE_HP = 6, SHIP_SIZE = 46;
 // Seconds between laser pulses. In the first wave every third letter holds a power-up.
@@ -58,7 +60,11 @@ const jitter = (spread) => (Math.random() - .5) * spread;
 /** @param {!Array} list */
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-/** Waits until an image has loaded or failed, since textures are painted only once. Rejects if it hangs. */
+/**
+ * Waits until an image has loaded or failed, since textures are painted only once. Rejects if it hangs.
+ * @param {!HTMLImageElement} image
+ * @return {(boolean|!Promise)}
+ */
 const settled = (image) => image.complete || new Promise((resolve, reject) => {
   for (const type of ["load", "error"]) image.addEventListener(type, resolve, { once: true });
   setTimeout(() => reject(new Error("An image took too long to load")), 10000);
@@ -89,7 +95,16 @@ export async function load(letters, colors, onLost, wanted) {
   return (signal) => play(letters, colors, signal, view, tiles, portrait);
 }
 
-/** Runs one visit to the game. */
+/**
+ * Runs one visit to the game.
+ * @param {!Array<!Element>} letters Letters of the name.
+ * @param {!Array<string>} colors Section colors.
+ * @param {!AbortSignal} signal Closes the game immediately.
+ * @param {!GameView} view
+ * @param {!Array<!Object>} tiles Projects with their picture and power-up.
+ * @param {!Element} portrait Where the ship starts.
+ * @return {!Promise<void>} Resolves once the player leaves.
+ */
 function play(letters, colors, signal, view, tiles, portrait) {
   const dialog = document.createElement("dialog");
   dialog.className = "game";
@@ -179,7 +194,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
       { duration: 2400, easing: "ease-out" });
   }
 
-  /** Adds a line to the kernel log. */
+  /**
+   * Adds a line to the kernel log.
+   * @param {string} text
+   */
   function report(text) {
     const line = document.createElement("div");
     line.textContent = `[${time.toFixed(6).padStart(12)}] ${text}`;
@@ -187,7 +205,13 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (log.children.length > 7) log.firstChild.remove();
   }
 
-  /** Sends a wave across the floor. */
+  /**
+   * Sends a wave across the floor.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   * @param {number} speed One is 420 pixels per second.
+   */
   function ripple(x, y, color, speed) {
     ripples.push({ x, y, t: 0, color, speed: speed * 420 });
   }
@@ -206,7 +230,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
     rocks.push({ look, a: 0, va: 1 + Math.random() * 1.2, hp: 1, heat: 0, big: false, z: 0, far: 0, inside: false, steps: 0, clock: 0, cruise: (60 + Math.random() * 65) * unit, ...state });
   }
 
-  /** Makes a bug stop to aim, then lunge. It turns well while it aims, but hardly during the lunge. */
+  /**
+   * Makes a bug stop to aim, then lunge. It turns well while it aims, but hardly during the lunge.
+   * @param {!Object} bug
+   * @param {number} dt
+   */
   function crawl(bug, dt) {
     bug.steps += Math.hypot(bug.vx, bug.vy) * dt / bug.r;
     if (!boss) bug.side = 0;
@@ -229,7 +257,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     bug.chase = bug.dashing ? .9 : 5;
   }
 
-  /** @return {!Object} Where a letter belongs when the name lines up across the top. */
+  /**
+   * @param {!Object} look Letter.
+   * @return {{x: number, y: number, r: number}} Where it belongs when the name lines up across the top.
+   */
   function formation(look) {
     const last = glyphs.length - 1 + glyphs[glyphs.length - 1].word;
     const gap = Math.min(64 * unit, W * .86 / last);
@@ -250,7 +281,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
     }
   }
 
-  /** Keeps a letter in line until its warning glow ends, then throws it at the ship. */
+  /**
+   * Keeps a letter in line until its warning glow ends, then throws it at the ship.
+   * @param {!Object} rock
+   * @param {number} dt
+   */
   function holdFormation(rock, dt) {
     const place = formation(rock.look), ease = 1 - Math.exp(-3 * dt);
     rock.x += (place.x - rock.x) * ease;
@@ -268,7 +303,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
       cruise: 460 * unit, goal: 38 * unit * rock.look.size });
   }
 
-  /** Picks the next letter to dive. Fewer letters dive faster. */
+  /**
+   * Picks the next letter to dive. Fewer letters dive faster.
+   * @param {number} dt
+   */
   function stepDives(dt) {
     const waiting = rocks.filter((rock) => rock.waiting && !rock.warning);
     if (!waiting.length || !ship || (diveClock -= dt) > 0) return;
@@ -371,7 +409,14 @@ function play(letters, colors, signal, view, tiles, portrait) {
     setTimeout(() => again.focus(), 700);
   }
 
-  /** Throws sparks outward from a point. */
+  /**
+   * Throws sparks outward from a point.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   * @param {number} count
+   * @param {number} speed Of the fastest spark, in pixels per second at normal size.
+   */
   function burst(x, y, color, count, speed) {
     for (let i = 0; i < count && sparks.length < 500; i++) {
       const angle = Math.random() * TAU, v = Math.random() * speed * unit;
@@ -380,7 +425,12 @@ function play(letters, colors, signal, view, tiles, portrait) {
     }
   }
 
-  /** @param {number} size Zero to one. */
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   * @param {number} size Zero to one.
+   */
   function explode(x, y, color, size) {
     burst(x, y, color, 14 + size * 50, 300 + size * 500);
     ripple(x, y, color, 1 + size);
@@ -393,7 +443,12 @@ function play(letters, colors, signal, view, tiles, portrait) {
     return deck.pop();
   }
 
-  /** Releases a project's title. */
+  /**
+   * Releases a project's title.
+   * @param {!Object} look Project.
+   * @param {number} x
+   * @param {number} y
+   */
   function release(look, x, y) {
     pickups.push({ look, powerup: true, x, y, vx: jitter(80) * unit, vy: jitter(80) * unit, r: 62 * unit, life: 13 });
   }
@@ -464,9 +519,11 @@ function play(letters, colors, signal, view, tiles, portrait) {
   }
 
   /**
-   * Adds a bug. A big one splits when shot.
+   * Adds a bug, unless there are enough. A big one splits when shot.
+   * @param {number} x
+   * @param {number} y
    * @param {boolean} big
-   * @param {number} side Side of the Monolith that it walks out of, or zero to climb up where it is.
+   * @param {number=} side Side of the Monolith that it walks out of, or zero to climb up where it is.
    */
   function hatch(x, y, big, side = 0) {
     if (rocks.length >= 7) return;
@@ -500,7 +557,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     if (closing && !door.bugs.length && door.open < .02) boss.door = null;
   }
 
-  /** Breaks a module out of the slab. It flies off as a small monolith, and a bug crawls out of the hole. */
+  /**
+   * Breaks a module out of the slab. It flies off as a small monolith, and a bug crawls out of the hole.
+   * @param {!Object} module
+   */
   function breakModule(module) {
     const x = boss.x + module.x * boss.r, y = boss.y + module.y * boss.r, angle = Math.atan2(module.y, module.x) + jitter(1);
     explode(x, y, PANIC, .4);
@@ -553,6 +613,8 @@ function play(letters, colors, signal, view, tiles, portrait) {
 
   /**
    * Finds the part of the boss at a point.
+   * @param {number} x
+   * @param {number} y
    * @param {number} reach Extra distance that still counts.
    * @return {?Object} A module, the boss itself for its eye, or null.
    */
@@ -563,7 +625,14 @@ function play(letters, colors, signal, view, tiles, portrait) {
       (inside(0, EYE_Y, 1, .5) ? boss : null);
   }
 
-  /** @return {boolean} Whether a rock reaches a point. Error messages are wide. Bugs inside the slab are out of reach. */
+  /**
+   * Error messages are wide. Bugs inside the slab are out of reach.
+   * @param {!Object} rock
+   * @param {number} x
+   * @param {number} y
+   * @param {number} reach Extra distance that still counts.
+   * @return {boolean} Whether the rock reaches the point.
+   */
   function touches(rock, x, y, reach) {
     if (rock.inside) return false;
     const side = rock.look.message ? rock.r * (rock.look.wide - 1) : 0;
@@ -584,7 +653,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
       hp: 3, fuse: .8, cruise: 0 });
   }
 
-  /** Marks a line of floor through the ship that is about to slam up. */
+  /**
+   * Marks a line of floor through the ship that is about to slam up.
+   * @param {string} axis "x" for a column, "y" for a row.
+   */
   function markLine(axis) {
     const at = ship ? ship[axis] : (axis === "x" ? W : H) / 2;
     sound.play("alarm");
@@ -636,7 +708,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     boss.clock = 1.3 + 1.3 * left / MODULES.length;
   }
 
-  /** Aims at the mouse, or at the nearest enemy if the player has no mouse in hand. */
+  /**
+   * Aims at the mouse, or at the nearest enemy if the player has no mouse in hand.
+   * @param {number} dt
+   */
   function aim(dt) {
     const eye = shipEye();
     pointer.rest += dt;
@@ -708,7 +783,10 @@ function play(letters, colors, signal, view, tiles, portrait) {
     }
   }
 
-  /** Flies the laser pulses until they hit something or leave the screen. */
+  /**
+   * Flies the laser pulses until they hit something or leave the screen.
+   * @param {number} dt
+   */
   function stepPulses(dt) {
     pulses = pulses.filter((pulse) => {
       pulse.x += pulse.vx * dt;
@@ -736,7 +814,12 @@ function play(letters, colors, signal, view, tiles, portrait) {
     hits = hits.filter((hit) => hit.life > 0);
   }
 
-  /** Moves a thing and wraps it around the screen edges. */
+  /**
+   * Moves a thing and wraps it around the screen edges.
+   * @param {!Object} thing
+   * @param {number} r How far it must be past an edge to wrap.
+   * @param {number} dt
+   */
   function move(thing, r, dt) {
     const wrap = (/** number */ v, /** number */ size) => v < -r ? size + r : v > size + r ? -r : v;
     thing.x = wrap(thing.x + thing.vx * dt, W);

@@ -25,7 +25,14 @@ export function paint(width, height, draw) {
   return texture;
 }
 
-/** Draws an image as large as fits in a centered box, if it has loaded. */
+/**
+ * Draws an image as large as fits in a square, if it has loaded.
+ * @param {!CanvasRenderingContext2D} ctx
+ * @param {!HTMLImageElement} image
+ * @param {number} x Center of the square.
+ * @param {number} y Center of the square.
+ * @param {number} box Side of the square.
+ */
 export function drawImage(ctx, image, x, y, box) {
   if (!image.complete || !image.naturalWidth) return;
   const scale = box / Math.max(image.naturalWidth, image.naturalHeight);
@@ -44,7 +51,13 @@ export function hexagon() {
   return shape;
 }
 
-/** Extrudes shapes into a beveled solid centered on its own depth. */
+/**
+ * Extrudes shapes into a beveled solid. The bevel stays inside the outline.
+ * @param {(!Shape|!Array<!Shape>)} shapes
+ * @param {number} depth Without the bevels.
+ * @param {number} bevel
+ * @return {!ExtrudeGeometry} Centered on its own depth.
+ */
 export function solid(shapes, depth, bevel) {
   const geometry = new ExtrudeGeometry(shapes, {
     depth, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 8,
@@ -52,7 +65,11 @@ export function solid(shapes, depth, bevel) {
   return geometry.translate(0, 0, -depth / 2);
 }
 
-/** @return {!Shape} A rectangle centered on the origin. */
+/**
+ * @param {number} width
+ * @param {number} height
+ * @return {!Shape} Centered on the origin.
+ */
 function rectangle(width, height) {
   const shape = new Shape();
   const x = width / 2, y = height / 2;
@@ -64,14 +81,26 @@ function rectangle(width, height) {
   return shape;
 }
 
-/** Extrudes a rectangle whose front shows a whole picture. */
+/**
+ * Extrudes a rectangle whose front shows a whole picture.
+ * @param {number} width
+ * @param {number} height
+ * @param {number} depth Without the bevels.
+ * @param {number} bevel
+ * @return {!ExtrudeGeometry}
+ */
 export function slab(width, height, depth, bevel) {
   const geometry = solid(rectangle(width, height), depth, bevel);
   geometry.attributes.uv.array.forEach((v, i, uv) => { uv[i] = v / (i % 2 ? height : width) + .5; });
   return geometry;
 }
 
-/** @return {!TubeGeometry} A curved limb through some points that narrows from one radius to another. */
+/**
+ * @param {!Array<!Array<number>>} points Three coordinates each.
+ * @param {number} thick Radius at the first point.
+ * @param {number} thin Radius at the last point.
+ * @return {!TubeGeometry} A curved limb through the points.
+ */
 function limb(points, thick, thin) {
   const SEGMENTS = 18, SIDES = 8;
   const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)), false, "catmullrom", .3);
@@ -90,7 +119,11 @@ const blob = (x, y, z, rx, ry, rz) => new SphereGeometry(1, 28, 20).scale(rx, ry
 // Half the width of the square picture that covers a bug from above.
 const BUG_REACH = 1.3;
 
-/** Wraps a part of a bug in the picture of its back. */
+/**
+ * Wraps a part of a bug in the picture of its back.
+ * @param {!BufferGeometry} geometry Changed in place.
+ * @return {!BufferGeometry}
+ */
 function fromAbove(geometry) {
   const { position, uv } = geometry.attributes;
   for (let i = 0; i < uv.count; i++) {
@@ -99,7 +132,12 @@ function fromAbove(geometry) {
   return geometry;
 }
 
-/** Bends a part's outline, seen from above, into plates of armor. */
+/**
+ * Bends a part's outline, seen from above, into plates of armor.
+ * @param {!BufferGeometry} geometry Changed in place.
+ * @param {function(number, number): !Array<number>} bend Moves a point.
+ * @return {!BufferGeometry}
+ */
 function armor(geometry, bend) {
   const { position } = geometry.attributes;
   for (let i = 0; i < position.count; i++) position.setXY(i, ...bend(position.getX(i), position.getY(i)));
@@ -326,6 +364,8 @@ const rampTexture = () => paint(256, 256, (ctx) => {
  * @param {{modules: !Array<!Object>, width: number, height: number, eye: number}} layout Module
  *     positions and size, and the height of the eye. The slab is one unit wide.
  * @param {!CanvasTexture} glow Soft round light.
+ * @return {{body: !Group, halo: !Mesh, eye: !Object3D, update: function(!Object, number, ?Object)}} The slab, the light behind
+ *     it, the center of its eye, and what poses it from the boss, the time and the ship.
  */
 export function createMonolith({ modules, width, height, eye }, glow) {
   const DEPTH = .25, body = new Group();
@@ -376,7 +416,11 @@ export function createMonolith({ modules, width, height, eye }, glow) {
   body.add(doorway);
   const hot = new Color("#ff2010"), cold = new Color("#000");
 
-  /** @param {!Object} boss @param {number} time @param {?Object} ship */
+  /**
+   * @param {!Object} boss
+   * @param {number} time
+   * @param {?Object} ship
+   */
   function update(boss, time, ship) {
     body.scale.setScalar(boss.r);
     // It sways, but turns its side to the player while the backdoor is open.
@@ -386,7 +430,7 @@ export function createMonolith({ modules, width, height, eye }, glow) {
     if (door) {
       doorway.position.set(door.side * .5, -door.y, 0);
       opening.scale.y = ramp.scale.y = Math.max(.01, open);
-      // The left ramp is turned rather than mirrored, so its label stays readable.
+      // The left ramp is moved rather than mirrored, so its label stays readable.
       ramp.position.x = door.side < 0 ? -.4 * open : 0;
       ramp.scale.x = Math.max(.01, open);
       spill.material.opacity = open * .75;

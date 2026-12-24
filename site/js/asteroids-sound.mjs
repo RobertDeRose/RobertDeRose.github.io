@@ -19,18 +19,42 @@ const SONGS = {
 // "Game over, man! Game over!" from Aliens (1986).
 const LAST_WORDS = new URL("../audio/game-over.mp3", import.meta.url);
 
-/** @param {number} note MIDI note number. @return {number} Frequency. */
+/**
+ * @param {number} note MIDI note number.
+ * @return {number} Frequency in hertz.
+ */
 const pitch = (note) => 440 * 2 ** ((note - 69) / 12);
+
+/**
+ * How a note swells and dies away. Times are in seconds.
+ * @typedef {{gain: number, attack: (number|undefined), hold: (number|undefined), time: number}} Envelope
+ */
+
+/**
+ * What shapes a source on its way out. A filter glides from "cutoff" to "cutoffTo", in hertz.
+ * @typedef {{cutoff: (number|undefined), cutoffTo: (number|undefined), filter: (string|undefined), q: (number|undefined),
+ *     drive: (number|undefined), gain: number, attack: (number|undefined), hold: (number|undefined), time: number}} Patch
+ */
 
 const curves = new Map();
 
-/** @param {number} amount How hard to distort. @return {!WaveShaperNode} */
+/**
+ * @param {!BaseAudioContext} context
+ * @param {number} amount How hard to distort.
+ * @return {!WaveShaperNode}
+ */
 function distortion(context, amount) {
   if (!curves.has(amount)) curves.set(amount, Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * amount) / Math.tanh(amount)));
   return new WaveShaperNode(context, { curve: curves.get(amount) });
 }
 
-/** Fades a note in, holds it, and lets it die away. @return {number} When it ends. */
+/**
+ * Fades a note in, holds it, and lets it die away.
+ * @param {!AudioParam} param
+ * @param {number} at When it starts.
+ * @param {!Envelope} envelope
+ * @return {number} When it ends.
+ */
 function shape(param, at, { gain, attack = .003, hold = 0, time }) {
   const end = at + attack + hold + time;
   param.setValueAtTime(.0001, at);
@@ -41,7 +65,14 @@ function shape(param, at, { gain, attack = .003, hold = 0, time }) {
   return end + .01;
 }
 
-/** Sends a source through a filter that glides, distortion and an envelope. All but the envelope are optional. */
+/**
+ * Sends a source through a filter that glides, distortion and an envelope. All but the envelope are optional.
+ * @param {!AudioNode} out
+ * @param {!AudioNode} source
+ * @param {number} at When it starts.
+ * @param {!Patch} sound
+ * @return {number} When it ends.
+ */
 function patch(out, source, at, { cutoff, cutoffTo = cutoff, filter = "lowpass", q = .7, drive, ...envelope }) {
   const { context } = out, level = context.createGain(), end = shape(level.gain, at, envelope);
   let last = source;
@@ -56,7 +87,13 @@ function patch(out, source, at, { cutoff, cutoffTo = cutoff, filter = "lowpass",
   return end;
 }
 
-/** Plays an oscillator that glides between two frequencies. Modulating it at a ratio of its own frequency makes it metallic. */
+/**
+ * Plays an oscillator that glides between two frequencies. Modulating it at a ratio of its own frequency makes it metallic.
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @param {!Object} sound A Patch with the oscillator's type, detune in cents, "from" and "to" in hertz, and the "ratio"
+ *     and "depth" of the modulation.
+ */
 function tone(out, at, { type = "sine", from, to = from, detune = 0, ratio, depth = 1, ...sound }) {
   const { context } = out, source = new OscillatorNode(context, { type, detune });
   const end = patch(out, source, at, sound);
@@ -76,7 +113,12 @@ function tone(out, at, { type = "sine", from, to = from, detune = 0, ratio, dept
 
 const noises = new WeakMap();
 
-/** Plays filtered noise. */
+/**
+ * Plays filtered noise.
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @param {!Patch} sound
+ */
 function noise(out, at, sound) {
   const { context } = out;
   if (!noises.has(context)) {
@@ -90,7 +132,12 @@ function noise(out, at, sound) {
   source.stop(end);
 }
 
-/** A heavy drum: a click, a fast drop in pitch and a distorted tail. */
+/**
+ * A heavy drum: a click, a fast drop in pitch and a distorted tail.
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @param {{gain: number, drive: number, time: (number|undefined)}} sound
+ */
 function kick(out, at, { gain, drive, time = .3 }) {
   const { context } = out, source = context.createOscillator(), level = context.createGain();
   source.frequency.setValueAtTime(260, at);
@@ -103,14 +150,26 @@ function kick(out, at, { gain, drive, time = .3 }) {
   noise(out, at, { filter: "highpass", cutoff: 3500, gain: gain * .35, time: .012 });
 }
 
-/** Plays a chord on three slightly detuned saws per note. */
+/**
+ * Plays a chord on three slightly detuned saws per note.
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @param {!Array<number>} notes MIDI note numbers.
+ * @param {number} hold Seconds at full volume.
+ * @param {number} gain
+ */
 function brass(out, at, notes, hold, gain) {
   for (const note of notes) {
     for (const detune of [-9, 0, 8]) tone(out, at, { type: "sawtooth", from: pitch(note), detune, cutoff: 1900, gain, attack: .05, hold, time: .35 });
   }
 }
 
-/** The sunrise from Strauss's "Also sprach Zarathustra" (1896). @return {number} When it ends. */
+/**
+ * The sunrise from Strauss's "Also sprach Zarathustra" (1896).
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @return {number} When it ends.
+ */
 function fanfare(out, at) {
   tone(out, at, { type: "sawtooth", from: pitch(24), cutoff: 260, gain: .22, attack: .4, hold: 4.6, time: .8 });
   brass(out, at + .3, [60], .55, .16);
@@ -124,7 +183,12 @@ function fanfare(out, at) {
   return at + 5.4;
 }
 
-/** "Daisy Bell" (1892), slowing down and sinking the way HAL sings it. @return {number} When it ends. */
+/**
+ * "Daisy Bell" (1892), slowing down and sinking the way HAL sings it.
+ * @param {!AudioNode} out
+ * @param {number} at When it starts.
+ * @return {number} When it ends.
+ */
 function daisy(out, at) {
   const song = [[74, 3], [71, 3], [67, 3], [62, 3], [64, 1], [66, 1], [67, 1], [64, 2], [67, 1], [62, 6]];
   let beat = .26, sink = 0;
@@ -222,7 +286,10 @@ const EFFECTS = {
   },
 };
 
-/** @return {!AudioBuffer} The sound of a large, dark hall. */
+/**
+ * @param {!BaseAudioContext} context
+ * @return {!AudioBuffer} The sound of a large, dark hall.
+ */
 function hall(context) {
   const { sampleRate } = context, buffer = context.createBuffer(2, sampleRate * 1.7, sampleRate);
   for (const side of [0, 1]) {
@@ -235,8 +302,15 @@ function hall(context) {
 let muted = false;
 
 /**
+ * The sound of one visit to the game. "music" takes a key of SONGS, or null for silence. "panic" plays the last words and
+ * says whether they can be heard. "update" schedules the music, so it must run on every frame.
+ * @typedef {{unlock: function(), play: function(string, !Object=), music: function(?string), update: function(),
+ *     panic: function(): boolean, toggle: function(): boolean, close: function(), isMuted: function(): boolean}} GameSound
+ */
+
+/**
  * @param {function()} onStart Called once the browser lets the page make sound.
- * @return {!Object} The sound of one visit to the game.
+ * @return {!GameSound}
  */
 export function createSound(onStart) {
   let context = null, master, music, effects, room, echo, delays;
@@ -284,7 +358,11 @@ export function createSound(onStart) {
     for (const delay of delays) delay.delayTime.value = time;
   }
 
-  /** @param {string} name @param {{x: (number|undefined), size: (number|undefined), strong: (boolean|undefined)}=} options x runs from 0 to 1. */
+  /**
+   * @param {string} name A key of EFFECTS.
+   * @param {{x: (number|undefined), size: (number|undefined), strong: (boolean|undefined)}=} options Place on the screen
+   *     and size from zero to one, and whether a shot does double damage.
+   */
   function play(name, options = {}) {
     if (muted || !running()) return;
     const side = context.createStereoPanner();
@@ -294,7 +372,10 @@ export function createSound(onStart) {
     EFFECTS[name](side, context.currentTime, options);
   }
 
-  /** Changes the song and cuts off the last words. @param {?string} name A key of SONGS, or null for silence. */
+  /**
+   * Changes the song and cuts off the last words.
+   * @param {?string} name A key of SONGS, or null for silence.
+   */
   function setMusic(name) {
     speaking?.stop();
     speaking = null;
@@ -303,6 +384,11 @@ export function createSound(onStart) {
     bus = null;
   }
 
+  /**
+   * Plays the next sixteenth note of the song.
+   * @param {number} at When it starts.
+   * @param {number} length Seconds.
+   */
   function playStep(at, length) {
     const bar = Math.floor(step / 16) % 4, beat = step % 16, on = (/** string */ part) => part[beat] === "x";
     const chord = song.chords[bar], lead = beat % 2 === 0 && song.lead?.[bar * 8 + beat / 2];
@@ -337,7 +423,10 @@ export function createSound(onStart) {
     for (; next < now + AHEAD; next += length, step++) playStep(next, length);
   }
 
-  /** Plays the last words. @return {boolean} Whether they can be heard. */
+  /**
+   * Plays the last words.
+   * @return {boolean} Whether they can be heard.
+   */
   function panic() {
     if (muted || !running() || !words) return false;
     speaking = context.createBufferSource();

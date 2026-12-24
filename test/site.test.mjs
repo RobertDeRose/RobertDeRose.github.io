@@ -269,7 +269,11 @@ test("enabling reduced motion restores the name mid-animation", async (t) => {
   await page.waitForFunction(() => getComputedStyle(document.querySelector("h1 .ch")).transform !== "none");
 });
 
-/** Waits until the game has closed and the name is back in place. */
+/**
+ * Waits until the game has closed and the name is back in place.
+ * @param {!Object} page Chrome page.
+ * @return {!Promise<!Object>}
+ */
 function restored(page) {
   return page.waitForFunction(() =>
     !document.querySelector("dialog") &&

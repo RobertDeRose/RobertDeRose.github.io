@@ -14,7 +14,10 @@ const pass = (/** !Object */ uniforms, /** string */ fragmentShader) => new Shad
   fragmentShader: `varying vec2 v; ${fragmentShader}`, depthTest: false, depthWrite: false,
 });
 
-/** @return {!Array<!Vector2>} Where to sample a blur, and how strongly. A sample between two pixels reads both. */
+/**
+ * @param {number} radius In pixels.
+ * @return {!Array<!Vector2>} Where to sample a blur, and how strongly. A sample between two pixels reads both.
+ */
 function samples(radius) {
   const weight = (/** number */ i) => i < radius ? .39894 * Math.exp(-4.5 * (i / radius) ** 2) * 3 / radius : 0;
   return Array.from({ length: Math.max(...GLOW) >> 1 }, (_, k) => {
@@ -33,7 +36,11 @@ const blurPass = (/** number */ radius) => pass({ map: null, step: new Vector2()
     }
   }`);
 
-/** @param {!WebGLRenderer} renderer */
+/**
+ * @param {!WebGLRenderer} renderer
+ * @return {{compile: function(!Scene, !Camera): !Promise, resize: function(number, number, !Object),
+ *     render: function(!Scene, !Camera, number, number)}}
+ */
 export function createPicture(renderer) {
   // Half the memory of the usual format, where the browser can draw to it.
   const format = renderer.extensions.has("EXT_color_buffer_float")
@@ -79,7 +86,8 @@ export function createPicture(renderer) {
   };
 
   /**
-   * @param {number} width In CSS pixels, like the height.
+   * @param {number} width In CSS pixels. The canvas has up to "ratio" times as many.
+   * @param {number} height In CSS pixels.
    * @param {{ratio: number, glow: boolean, samples: number}} quality
    */
   function resize(width, height, { ratio, glow: glowing, samples }) {
@@ -127,7 +135,12 @@ export function createPicture(renderer) {
     draw(finalPass, null);
   }
 
-  /** Prepares every shader without blocking the page. A shader depends on what it draws to. */
+  /**
+   * Prepares every shader without blocking the page. A shader depends on what it draws to.
+   * @param {!Scene} scene
+   * @param {!Camera} camera
+   * @return {!Promise}
+   */
   function compile(scene, camera) {
     const compiled = (/** ?WebGLRenderTarget */ to, /** !Object3D */ thing) => {
       renderer.setRenderTarget(to);

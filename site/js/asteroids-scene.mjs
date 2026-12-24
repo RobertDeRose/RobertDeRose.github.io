@@ -58,7 +58,11 @@ function headGeometry() {
   return geometry;
 }
 
-/** @return {number} Height of the face above its badge. */
+/**
+ * @param {number} x From the center of the image, whose half size is one.
+ * @param {number} y
+ * @return {number} Height of the face above its badge.
+ */
 function headDepth(x, y) {
   return .16 + .62 * Math.max(0, 1 - (x / .85) ** 2 - ((y - .2) / 1.05) ** 2) ** .8;
 }
@@ -83,6 +87,13 @@ function beamMaterial(color) {
 }
 
 /**
+ * What the game needs from its picture. "render" takes the game's state and the seconds since the last frame. "center"
+ * levels the camera, and "locate" finds the place in the game that appears at a point of the window.
+ * @typedef {{canvas: !HTMLCanvasElement, resize: function(number, number), render: function(!Object, number),
+ *     center: function(), locate: function(number, number): {x: number, y: number}}} GameView
+ */
+
+/**
  * Prepares the renderer. Rejects if WebGL is unavailable or its context is lost meanwhile.
  * @param {!Array<!Object>} projects Projects with their loaded "picture".
  * @param {!HTMLImageElement} portrait
@@ -90,7 +101,7 @@ function beamMaterial(color) {
  * @param {!Object} monolith Layout of the final boss.
  * @param {string} alarm Color of the arena while the boss lives.
  * @param {function()} onLost Called when the context is lost.
- * @return {!Promise<!Object>}
+ * @return {!Promise<!GameView>}
  */
 export async function createScene(projects, portrait, font, monolith, alarm, onLost) {
   const renderer = new WebGLRenderer({ antialias: false, depth: false, powerPreference: "high-performance" });
@@ -211,14 +222,22 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
       depthWrite: false, side: DoubleSide }));
   }
 
-  /** Remembers how a mesh glows when it is cool. */
+  /**
+   * Remembers how a mesh glows when it is cool.
+   * @param {!Object3D} mesh
+   * @return {!Object3D} The same mesh.
+   */
   function heatable(mesh) {
     mesh.userData.glow = mesh.userData.materials.filter((material) => material.emissive)
       .map((material) => ({ material, color: material.emissive.clone(), strength: material.emissiveIntensity }));
     return mesh;
   }
 
-  /** Heats a mesh toward glowing red. */
+  /**
+   * Heats a mesh toward glowing red.
+   * @param {!Object3D} mesh
+   * @param {number} amount From zero to one.
+   */
   function heat(mesh, amount) {
     for (const { material, color, strength } of mesh.userData.glow) {
       material.emissive.copy(color).lerp(hot, amount);
@@ -290,13 +309,20 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     return { x: right + W / 2, y: H / 2 - up };
   }
 
-  /** Moves something away from the camera without changing where or how large it appears. */
+  /**
+   * Moves something away from the camera without changing where or how large it appears.
+   * @param {!Object3D} object
+   * @param {number} depth Multiple of its distance.
+   */
   function recede(object, depth) {
     object.position.sub(camera.position).multiplyScalar(depth).add(camera.position);
     object.scale.multiplyScalar(depth);
   }
 
-  /** @param {number} width @param {number} height */
+  /**
+   * @param {number} width In CSS pixels.
+   * @param {number} height In CSS pixels.
+   */
   function resize(width, height) {
     W = width;
     H = height;
@@ -308,7 +334,15 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     floor.lay(W, H);
   }
 
-  /** Stretches a beam between two points and turns its width toward the camera. */
+  /**
+   * Stretches a beam between two points and turns its width toward the camera.
+   * @param {!Mesh} mesh
+   * @param {!Vector3} start
+   * @param {!Vector3} end
+   * @param {number} width
+   * @param {number} power Brightness.
+   * @param {number} time
+   */
   function drawBeam(mesh, start, end, width, power, time) {
     mesh.visible = true;
     mesh.position.copy(start);
@@ -320,6 +354,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     mesh.material.uniforms.power.value = power;
   }
 
+  /**
+   * @param {!Object} state Game state.
+   * @param {number} dt Seconds since the last frame.
+   */
   function drawShip(state, dt) {
     const s = state.ship;
     player.body.visible = player.glow.visible = Boolean(s);
@@ -349,7 +387,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     drawBeam(sight, from, to, 9 * state.unit, .16, state.time);
   }
 
-  /** Draws each laser pulse as a short bolt, and a flash where one lands. */
+  /**
+   * Draws each laser pulse as a short bolt, and a flash where one lands.
+   * @param {!Object} state Game state.
+   */
   function drawPulses(state) {
     state.pulses.slice(-MAX_PULSES).forEach((pulse, i) => {
       const length = 62 * state.unit, cos = Math.cos(pulse.a), sin = Math.sin(pulse.a);
@@ -366,6 +407,7 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     });
   }
 
+  /** @param {!Object} state Game state. */
   function drawBoss(state) {
     boss.body.visible = boss.halo.visible = bossEye.visible = Boolean(state.boss);
     bossLight.intensity = 0;
@@ -385,7 +427,10 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     bossLight.intensity = 7000;
   }
 
-  /** Keeps one mesh for each rock and title in play. */
+  /**
+   * Keeps one mesh for each rock and title in play.
+   * @param {!Object} state Game state.
+   */
   function sync(state) {
     const things = [...state.rocks, ...state.pickups];
     const current = new Set(things);
@@ -422,13 +467,17 @@ export async function createScene(projects, portrait, font, monolith, alarm, onL
     }
   }
 
-  /** @param {string} color @return {!Color} Brighter than the screen, so that it glows. */
+  /**
+   * @param {string} color
+   * @return {!Color} Brighter than the screen, so that it glows.
+   */
   function sparkColor(color) {
     if (!sparkColors.has(color)) sparkColors.set(color, new Color(color).multiplyScalar(1.8));
     return sparkColors.get(color);
   }
   const sparkColors = new Map();
 
+  /** @param {!Object} state Game state. */
   function drawSparks(state) {
     const count = Math.min(MAX_SPARKS, state.sparks.length);
     for (let i = 0; i < count; i++) {
