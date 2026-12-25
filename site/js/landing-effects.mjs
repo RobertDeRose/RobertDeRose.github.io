@@ -59,8 +59,11 @@ function hexPath(x, y, r) {
   }
   ctx.closePath();
 }
-let t = 0;
+let t = 0, covered = false, queued = 0;
 function frame() {
+  // Restarting must not leave a second loop running.
+  cancelAnimationFrame(queued);
+  if (covered) return;
   ctx.clearRect(0, 0, W, H);
   const shift = (pos * W / 3) % (cellW * 2);
   for (const r of ripples) r.t += 7 * r.s;
@@ -80,7 +83,14 @@ function frame() {
     }
   }
   t++;
-  if (!reduced) requestAnimationFrame(frame);
+  if (!reduced) queued = requestAnimationFrame(frame);
+}
+
+/** @param {boolean} value Whether something hides the lattice, which pauses it. */
+function cover(value) {
+  const resume = covered && !value;
+  covered = value;
+  if (resume) frame();
 }
 
 motion.addEventListener("change", (event) => {
@@ -143,9 +153,10 @@ export function assembleTiles(comb) {
   Promise.allSettled(flights.map((flight) => flight.finished)).then(() => listeners.abort());
 }
 
-// Hovering the name shakes its letters harder and harder; after three seconds
-// they blow apart, the lattice ripples in every project color, and they return.
-/** @param {!Array<string>} colors */
+/**
+ * Turns the name into a game of Asteroids on hover or a keyboard reply to the WarGames prompt.
+ * @param {!Array<string>} colors Section colors.
+ */
 export function animateName(colors) {
   const h1 = document.querySelector(".intro h1");
   const chars = [];
@@ -159,13 +170,33 @@ export function animateName(colors) {
     word.replaceChildren(...letters);
     chars.push(...letters);
   }
-  const FUSE = 3000;
-  let state = "idle", start = 0, raf = 0;
+  const terminal = document.createElement("div");
+  terminal.className = "terminal";
+  terminal.setAttribute("role", "status");
+  h1.after(terminal);
+  // How long the name shakes before the game may start, and at most.
+  const FUSE = 3000, PATIENCE = 15000;
+  let state = "idle", starter = "", start = 0, raf = 0;
+  let loading = null, play = null, session = null, typing = null;
   const timers = [];
+
+  /**
+   * Reveals the line visually while giving screen readers the whole message at once.
+   * @param {string} text An empty line clears the terminal.
+   */
+  function typeLine(text) {
+    if (terminal.textContent === text) return;
+    typing?.cancel();
+    terminal.textContent = text;
+    if (!text) return;
+    const { length } = text;
+    typing = terminal.animate({ width: ["0", `${length}ch`] }, { duration: length * 35, easing: `steps(${length})` });
+  }
 
   /** @param {boolean} transition Whether to ease the letters back into place. */
   function reset(transition) {
     state = "idle";
+    session?.abort();
     cancelAnimationFrame(raf);
     for (const timer of timers) clearTimeout(timer);
     timers.length = 0;
@@ -179,32 +210,47 @@ export function animateName(colors) {
   /** @param {number} now */
   function shake(now) {
     if (state !== "shaking") return;
+    // The game keeps loading, so the next attempt may find it ready.
+    if (now - start > PATIENCE) return giveUp();
     const k = Math.min(1, (now - start) / FUSE), amp = 1 + k * k * 9;
     for (const c of chars) c.style.transform = `translate(${(Math.random() - .5) * amp}px,${(Math.random() - .5) * amp}px) rotate(${(Math.random() - .5) * amp * .8}deg)`;
-    if (k >= 1) return explode();
+    if (k > .2 && !loading) prepare();
+    if (k >= 1 && play) return launch();
     raf = requestAnimationFrame(shake);
   }
-  function explode() {
-    state = "exploding";
-    const hr = h1.getBoundingClientRect(), cx = hr.left + hr.width / 2, cy = hr.top + hr.height / 2;
-    colors.forEach((c, i) => {
-      timers.push(setTimeout(() => ripple(cx, cy, c, 1.6 - i * .12), i * 90));
+  /** Loads the game. If that fails, a countdown that began in the meantime tries again. */
+  function prepare() {
+    const asked = start;
+    loading = import("./asteroids.mjs").then((game) => game.load(chars, colors, discard, () => state === "shaking"))
+      .then((ready) => { play = ready; })
+      .catch(() => {
+        loading = null;
+        if (state === "shaking" && start === asked) giveUp();
+      });
+  }
+  function launch() {
+    state = "playing";
+    session = new AbortController();
+    const game = play(session.signal);
+    cover(true);
+    game.then(() => {
+      cover(false);
+      if (state === "playing") reform();
     });
-    const parts = chars.map(c => {
-      const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, d = Math.hypot(dx, dy) || 1;
-      const sp = 14 + Math.random() * 16;
-      c.classList.remove("settle");
-      return { c, x: 0, y: 0, vx: dx / d * sp + (Math.random() - .5) * 8, vy: dy / d * sp - 10 - Math.random() * 10, r: 0, vr: (Math.random() - .5) * 40 };
-    });
-    let last = performance.now();
-    (function fly(/** number */ now) {
-      const dt = Math.min(2, (now - last) / 16.7); last = now;
-      for (const p of parts) {
-        p.vy += .9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
-        p.c.style.transform = `translate(${p.x}px,${p.y}px) rotate(${p.r}deg)`;
-      }
-      if (parts.some(p => p.y < innerHeight * 1.2)) raf = requestAnimationFrame(fly); else reform();
-    })(last);
+  }
+  /** Forgets a game whose graphics context was lost, so the next one is built afresh. */
+  function discard() {
+    loading = play = null;
+  }
+  /** Settles the name without a game. */
+  function giveUp() {
+    typeLine("");
+    reset(true);
+    rest();
+  }
+  /** Readies the name again. A pointer that is still on it must leave first. */
+  function rest() {
+    state = h1.matches(":hover") ? "spent" : "idle";
   }
   function reform() {
     chars.forEach((c, i) => {
@@ -217,20 +263,55 @@ export function animateName(colors) {
     });
     timers.push(setTimeout(() => {
       timers.length = 0;
-      state = h1.matches(":hover") ? "spent" : "idle";
+      rest();
     }, 1000 + chars.length * 60));
   }
-  motion.addEventListener("change", (event) => {
-    if (event.matches) reset(false);
-  });
-  h1.addEventListener("pointerenter", () => {
-    if (reduced || state !== "idle") return;
+  /**
+   * Starts to shake the name, unless it must stay still.
+   * @param {string} by Either "key" or "pointer". A keyboard reply takes over a pointer countdown.
+   */
+  function ignite(by) {
+    if (!ctx || reduced) return;
+    starter = by;
+    if (state === "shaking") return;
     state = "shaking"; start = performance.now();
     chars.forEach(c => c.classList.remove("settle"));
     raf = requestAnimationFrame(shake);
+  }
+  /** Lets Tab reach the name only when the game is available. */
+  function invite() {
+    h1.tabIndex = ctx && !reduced ? 0 : -1;
+  }
+  invite();
+  motion.addEventListener("change", (event) => {
+    invite();
+    if (!event.matches) return;
+    typeLine("");
+    reset(false);
+  });
+  h1.addEventListener("focus", () => {
+    if (h1.tabIndex === 0 && state !== "playing" && h1.matches(":focus-visible")) typeLine("SHALL WE PLAY A GAME? [Y/N]");
+  });
+  h1.addEventListener("keydown", (event) => {
+    if (h1.tabIndex < 0 || state === "playing" || event.repeat || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "y" || key === "enter") {
+      typeLine("LOVE TO. HOW ABOUT ASTEROIDS?");
+      ignite("key");
+    } else if (key === "n" || key === "escape") {
+      giveUp();
+    }
+  });
+  h1.addEventListener("blur", () => {
+    typeLine("");
+    if (state === "shaking" && starter === "key") reset(true);
+  });
+  h1.addEventListener("pointerenter", () => {
+    if (state === "idle") ignite("pointer");
   });
   h1.addEventListener("pointerleave", () => {
     if (state === "spent") state = "idle";
-    if (state === "shaking") reset(true);
+    if (state === "shaking" && starter === "pointer") reset(true);
   });
 }
