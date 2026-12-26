@@ -4,7 +4,7 @@
     "label": "Backend & Platform Engineering | Distributed Systems & Infrastructure",
     "image": "img/avatar.webp",
     "url": "https://imrad.dev",
-    "summary": "I build Python services and distributed systems. Since 2023, I've led engineering for SFERO, Checkpoint's RFID loss prevention system deployed in stores worldwide. I established release standards used across 30+ repositories in three offices and built a CI/CD platform that made builds reproducible and 10× faster.\n\nI've been shipping software since 2010, from fault-tolerant telecom systems at Mitel to Linode's OAuth platform. At Edmunds GovTech, I designed a migration engine for MySQL, SQL Server and Actian Zen that let government customers upgrade across multiple major releases in a single step.",
+    "summary": "I build backend services and distributed systems. Since 2023, I've led engineering for SFERO, Checkpoint's RFID loss prevention system deployed in stores worldwide. I established organization-wide release standards across 30+ repositories spanning teams in the US, Mexico and Spain. I built a CI/CD platform using GitHub Actions that made builds reproducible and 10× faster.\n\nI've been shipping software since 2010, from fault-tolerant telecom systems at Mitel to Linode's OAuth platform. At Edmunds GovTech, I designed a migration engine for MySQL, SQL Server and Actian Zen that let government customers upgrade across multiple major releases in a single step.",
     "profiles": [
       {
         "network": "LinkedIn",
@@ -24,34 +24,39 @@
       "position": "Senior Software Engineer",
       "location": "Thorofare, NJ",
       "startDate": "2019-09-19",
-      "summary": "Lead engineer for SFERO since 2023, responsible for device software and company-wide CI/CD.",
+      "summary": "Lead engineer for SFERO since 2023, responsible for device software and company-wide CI/CD. I set the architecture, assign and review work for two local engineers, and advise four engineers in Mexico on SFERO and Readfinity applications.",
       "highlights": [
-        "Standardized CI/CD across 30+ repositories in three offices. Reusable GitHub Actions and a tested Bash framework build Debian packages for Python, Rust and TypeScript on arm64 and amd64",
-        "Made builds reproducible and 10× faster by running each GitHub Actions job on a fresh self-hosted runner",
-        "Cut APT publishing time from hours to under a minute with filesystem watchers and a cached package index",
-        "Built Copier templates for CI/CD, packaging and UI development, including the REST service template behind Readfinity Core",
-        "Developed a documentation-driven workflow in which engineers review intended behavior and AI agents implement changes from the same documentation users receive",
-        "Replaced a roughly 64,000-line DDS messaging prototype in about two weeks using Zenoh and an MQTT bridge. Added mutual TLS (mTLS), per-application leader election and a React operator console",
-        "Led development of the Python service that provisions, monitors and updates RFID and EAS readers. Added three hardware families and over-the-air firmware updates over MQTT",
-        "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
+        "Led development of the service that provisions and monitors RFID and EAS readers. Added support for three more hardware families and over-the-air firmware updates via MQTT",
+        "Built a custom mesh network for device messaging using Zenoh, replacing a DDS prototype in two weeks. Integrated a local MQTT bridge, a REST API and a read-only web server",
         "Built a GPIO REST service for CPU pins and latched or unlatched I2C expanders so teams can add devices through YAML configuration",
-        "Removed roughly 77,000 lines of legacy code by rebuilding device UIs with React 19, PatternFly 6 and Vite and consolidating overlapping Cockpit modules",
-        "Led EN 18031 hardening and redesigned device OS packages around Linux standards, removing roughly 44,000 lines of legacy code",
-        "Replaced custom privilege handling with sudo rules, polkit and Cockpit APIs. Added role-based access to device UIs through Microsoft Entra ID and OpenID Connect (OIDC)",
-        "Rebuilt the provisioning app in Rust and Tauri. It retrieves device credentials from an Entra ID-protected server and stores them in macOS Keychain or Windows Credential Manager"
+        "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
+        "Coordinate 4–6 SFERO releases a year from QA through production and give final technical approval after QA sign-off",
+        "Turned shared build scripts into reusable GitHub Actions, demonstrated them in a device driver repository and worked directly with teams in three offices to migrate 30+ repositories",
+        "Built Copier templates that made the same CI/CD workflows standard for new services, starting with Readfinity",
+        "Helped a mid-level developer advance to senior engineer through coaching on reusable workflows and maintainable design. Mentored another engineer who took over feature development for our shared build scripts",
+        "Designed and built an ephemeral self-hosted GitHub Actions runner system that isolates each job for reproducible builds",
+        "Accelerated builds 10× by caching packages through an APT proxy and reusing tool installations across ephemeral runners with persistent Docker volumes",
+        "Cut APT publishing time from hours to under a minute with filesystem watchers and a cached package index",
+        "Developed a documentation-driven workflow in which engineers review intended behavior and AI agents implement changes from the same documentation users receive",
+        "Built desktop and mobile applications that enable field technicians to remotely configure devices, troubleshoot issues and update firmware without engineering assistance or on-site visits",
+        "Automated device provisioning with a Rust and Tauri desktop application, reducing installation time from one hour to 10–15 minutes",
+        "Consolidated device OS packages across projects and automated publishing through GitHub Releases to enforce QA requirements",
+        "Added monorepo support to shared build workflows, enabling teams to adopt automated releases without restructuring existing repositories",
+        "Led EN 18031 hardening, replaced custom privilege handling with sudo and polkit, and added role-based access through Microsoft Entra ID and OpenID Connect",
+        "Consolidated Cockpit modules and rebuilt device UIs with React 19, PatternFly 6 and Vite, removing about 77,000 lines of legacy code"
       ],
       "highlightGroups": [
         {
-          "title": "Engineering standards and delivery",
+          "title": "Distributed systems and connected devices",
           "start": 0
         },
         {
-          "title": "Distributed systems and connected devices",
-          "start": 5
+          "title": "Engineering standards and delivery",
+          "start": 4
         },
         {
           "title": "Modernization and DevSecOps",
-          "start": 9
+          "start": 12
         }
       ]
     },
@@ -76,7 +81,7 @@
       "endDate": "2018",
       "highlights": [
         "Built Linode's OAuth 2.0 platform across the legacy ColdFusion site and the new Python API: single sign-on for Linode's apps, an OAuth provider for third-party apps, and an SSH PAM module for console login with optional 2FA",
-        "Built reproducible local development environments, first with Vagrant and SaltStack, then Docker Compose, so anyone in the company could contribute; one support engineer who started this way became one of the team's best developers",
+        "Built reproducible local development environments with Vagrant and SaltStack, then Docker Compose, so colleagues outside engineering could contribute code",
         "Championed and implemented the OpenAPI 3 specification for Linode API v4"
       ]
     },
@@ -156,6 +161,18 @@
       "color": "#f4ba55"
     },
     {
+      "name": "Open-source contributions",
+      "url": "https://github.com/docker-library/python/pull/980",
+      "description": "Restored profile-guided optimization in 24 Debian-based variants of Docker’s official Python image.",
+      "highlights": [
+        "docker-library/python — Restored profile-guided optimization in 24 Debian-based variants of Docker’s official Python image.",
+        "jdx/mise: OS/architecture compound filters for tool installs",
+        "libkrun: released leaked vsock proxies after a clean guest shutdown",
+        "eclipse-paho/paho.mqtt.python, Himmelblau, and aube: reconnect and packaging fixes"
+      ],
+      "color": "#6f9cff"
+    },
+    {
       "name": "container-krun-runtime",
       "webOnly": true,
       "url": "https://imrad.dev/container-krun-runtime/",
@@ -210,18 +227,6 @@
         "GitHub Actions"
       ],
       "color": "#e8954a"
-    },
-    {
-      "name": "Open-source contributions",
-      "description": "Fixes in docker-library/python, mise, libkrun, and paho-mqtt.",
-      "highlights": [
-        "docker-library/python (official image, 9B+ pulls): found and fixed a silent regression that skipped profile-guided optimization across 37 Dockerfile variants",
-        "jdx/mise: OS/architecture compound filters for tool installs",
-        "libkrun: released leaked vsock proxies after a clean guest shutdown",
-        "eclipse-paho/paho.mqtt.python, Himmelblau, and aube: reconnect and packaging fixes"
-      ],
-      "color": "#6f9cff",
-      "printOnly": true
     }
   ],
   "education": [
@@ -381,6 +386,11 @@
     ],
     "contributions": [
       {
+        "repo": "docker-library/python",
+        "url": "https://github.com/docker-library/python/pull/980",
+        "text": "traced skipped profiling to an empty PROFILE_TASK override and removed it from the shared build template"
+      },
+      {
         "repo": "libkrun",
         "url": "https://github.com/libkrun/libkrun/pull/852",
         "text": "released vsock proxies after a clean guest shutdown, so long-running hosts stop leaking them"
@@ -399,11 +409,6 @@
         "repo": "Himmelblau",
         "url": "https://github.com/himmelblau-idm/himmelblau/pull/723",
         "text": "added aarch64 packages for Debian-based distributions"
-      },
-      {
-        "repo": "docker-library/python",
-        "url": "https://github.com/docker-library/python/pull/980",
-        "text": "fixed profile-guided optimization silently skipped across 37 variants of the official image"
       },
       {
         "repo": "paho-mqtt (Python)",
