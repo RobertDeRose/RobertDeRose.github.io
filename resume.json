@@ -24,7 +24,7 @@
       "position": "Senior Software Engineer",
       "location": "Thorofare, NJ",
       "startDate": "2019-09-19",
-      "summary": "Lead engineer for SFERO since 2023, responsible for device software and company-wide CI/CD. I set the architecture, assign and review work for two local engineers, and advise four engineers in Mexico on SFERO and Readfinity applications. I coordinate 4–6 SFERO releases a year and give final technical approval for production after QA sign-off.",
+      "summary": "As SFERO's lead engineer since 2023, I set the architectural direction and lead device software development and company-wide CI/CD. I assign and review work for two local engineers and advise four engineers in Mexico on SFERO and Readfinity applications. I coordinate 4–6 SFERO releases a year and give final technical approval for production after QA sign-off.",
       "highlights": [
         "Led development of the service that provisions and monitors RFID and EAS readers. Added support for three more hardware families and over-the-air firmware updates via MQTT",
         "Built a coordination service on a Zenoh mesh network in two weeks, replacing a complex DDS prototype. It proxies local MQTT traffic to remote devices and exposes a REST API and a read-only web interface",
