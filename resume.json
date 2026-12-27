@@ -27,7 +27,7 @@
       "summary": "Lead engineer for SFERO since 2023, responsible for device software and company-wide CI/CD. I set the architecture, assign and review work for two local engineers, and advise four engineers in Mexico on SFERO and Readfinity applications. I coordinate 4–6 SFERO releases a year and give final technical approval for production after QA sign-off.",
       "highlights": [
         "Led development of the service that provisions and monitors RFID and EAS readers. Added support for three more hardware families and over-the-air firmware updates via MQTT",
-        "Built a custom mesh network on Zenoh with a local MQTT bridge, a REST API and a read-only web server. Replaced a DDS prototype in two weeks to reduce messaging overhead and support microcontrollers",
+        "Built a custom coordination service on top of a Zenoh mesh network in two weeks, replacing a more complex DDS prototype that remained incomplete after months of development. The service proxies local MQTT traffic to remote devices and provides a REST API and a read-only web server",
         "Built desktop and mobile applications that enable field technicians to remotely configure devices, troubleshoot issues and update firmware without engineering assistance or on-site visits",
         "Automated device provisioning with a Rust and Tauri desktop application, reducing installation time from one hour to 10–15 minutes",
         "Built a GPIO REST service so teams can add devices by configuring pins and I2C expanders in YAML",
