@@ -26,11 +26,13 @@
       "startDate": "2019-09-19",
       "summary": "As SFERO's lead engineer since 2023, I set the architectural direction and lead device software development and company-wide CI/CD. I assign and review work for two local engineers and advise four engineers in Mexico on SFERO and Readfinity applications. I coordinate 4–6 SFERO releases a year and give final technical approval for production after QA sign-off.",
       "highlights": [
-        "Led development of the service that provisions and monitors RFID and EAS readers. Added support for three more hardware families and over-the-air firmware updates via MQTT",
-        "Built a coordination service on a Zenoh mesh network in two weeks, replacing a complex DDS prototype. It proxies local MQTT traffic to remote devices and exposes a REST API and a read-only web interface",
-        "Built desktop and mobile applications that enable field technicians to remotely configure devices, troubleshoot issues and update firmware without engineering assistance or on-site visits",
+        "Took over an RFID reader prototype as primary engineer and built its OS image, firmware and field service software in about 10 weeks",
+        "Replaced a DDS prototype in two weeks with a service that coordinates devices over a Zenoh mesh network. It relays MQTT messages between devices and provides a REST API and a read-only web interface",
+        "Integrated the mesh service and Cloudflare Tunnel into my open-source project, Nixstasis. From their phones, field technicians can sign in with Microsoft Entra ID, identify the reader in front of them and operate it remotely",
+        "Led development of the RFID/EAS provisioning and monitoring service, adding three hardware families and OTA updates via MQTT",
+        "Built desktop and mobile apps for remote setup, troubleshooting and firmware updates without site visits or engineering support",
         "Automated device provisioning with a Rust and Tauri desktop application, reducing installation time from one hour to 10–15 minutes",
-        "Prototyped an Elixir/OTP successor to the RFID platform that preserves alarm processing across restarts and lets operators change alarm strategies without deploying code",
+        "Prototyped an Elixir/OTP system that processes alarms across restarts and lets operators change alarm logic without redeploying",
         "Built reusable GitHub Actions and helped teams in three offices migrate 30+ repositories. Embedded the workflows in Copier templates for new services, starting with Readfinity",
         "Coached a mid-level developer on reusable workflows and maintainable design as they took on senior engineering responsibilities. Mentored another engineer who took over feature development for our shared build scripts",
         "Designed and built an ephemeral self-hosted GitHub Actions runner system that isolates each job for reproducible builds",
@@ -49,11 +51,11 @@
         },
         {
           "title": "Engineering standards and delivery",
-          "start": 5
+          "start": 7
         },
         {
           "title": "Modernization and DevSecOps",
-          "start": 11
+          "start": 13
         }
       ]
     },
@@ -64,9 +66,9 @@
       "startDate": "2018",
       "endDate": "2019",
       "highlights": [
-        "Automated upgrades across multiple major versions for government customers, saving technicians hours to days per upgrade",
+        "Built a migration engine for Microsoft SQL Server, MySQL and Actian Zen that fit the development team’s existing workflow",
+        "Enabled one-step upgrades across multiple major versions for government customers, saving technicians hours to days per upgrade",
         "Led a team of three developers integrating Orbeon Forms into the product",
-        "Designed a migration engine for Microsoft SQL Server, MySQL and Actian Zen, replacing manual schema tracking in Excel",
         "Migrated all source code from Subversion to Git and set up GitLab CI/CD"
       ]
     },
